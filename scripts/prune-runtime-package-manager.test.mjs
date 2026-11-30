@@ -155,6 +155,7 @@ test("Docker runtime pruning precedes native acceptance without removing checks"
       "RUN --network=none --mount=type=bind,source=scripts,target=/run/vaettir-image-build,readonly node scripts/prune-runtime-package-manager.mjs --image-build",
     );
     assert.ok(position > source.indexOf(" AS runtime"));
+    assert.ok(source.lastIndexOf("apt-get install") < position, "Install packages before removing APT");
     for (const check of [
       "check-dash-runtime.mjs",
       "check-zlib-runtime.mjs",
