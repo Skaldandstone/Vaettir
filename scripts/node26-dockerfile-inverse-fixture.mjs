@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
 export const NODE26_API_DOCKERFILE_SHA256 =
-  "ca74fcb96ed4462663973c835dd0da66b8f09b811427a1211adeaa952b26c20b";
+  "c39a3cb2a366548d772dd7238597187b7e14cd5f747939cf93a47807d3e9bea8";
 export const PRE_NODE26_API_DOCKERFILE_SHA256 =
   "d15d3ecbecc3ea49f1af7f30805ef56815bac98a73b47a75a71357ea4495d3c0";
 export const NODE26_WEB_DOCKERFILE_SHA256 =
-  "672633ec6a48fbfab5a9ab651c2f693335eabb856cba4e4e6e94b653bbe16378";
+  "361fa6139a5377da03383005664cec841f6e8a24f73eba823eaf5326aefb66b2";
 export const PRE_NODE26_WEB_DOCKERFILE_SHA256 =
   "3ef10df06706d0f45e4d0b1946a727b24faa38e27f861c99dc9541932dd9265b";
 
@@ -31,7 +31,7 @@ export function restorePreNode26DockerfileFixture(raw) {
   ]);
   assert.ok(expected.has(hash), "Unknown complete Node 26 Dockerfile edit");
   assert.ok(text.includes(node26));
-  const restoredText = text.replace("# Full-suite-tested native packages from the dedicated cloud builder.\n", "")
+  const restoredText = text.replace("libpcre2-8-0 libzstd1 /tmp/vaettir-vendor/", "libpcre2-8-0 /tmp/vaettir-vendor/").replace("    && dpkg --compare-versions \"$(dpkg-query -W -f='${Version}' libzstd1)\" ge '1.5.7+dfsg-1+deb13u1' \\\n", "").replace("# Full-suite-tested native packages from the dedicated cloud builder.\n", "")
     .replace("# Exact ABI-test baseline remains available outside the rolling APT index.\nADD --checksum=sha256:0fb79f88db210afbd69282ab9649e525f393ec6950ca34da1a6b359250b8d7db https://snapshot.debian.org/file/e5e9327d88edff7e03a5d9f9ab0c46c1d8c06536 /tmp/vaettir-brotli-baseline.deb\n", "")
     .replace("debian-keyring /tmp/vaettir-brotli-baseline.deb ", "debian-keyring libbrotli1=1.1.0-2+b7 ")
     .replace(/FROM [^\n]+ AS glibc-security\n[\s\S]*?(?=FROM [^\n]+ AS runtime\n)/, "")
