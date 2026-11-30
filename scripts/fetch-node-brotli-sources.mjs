@@ -4,11 +4,14 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
+const DEBIAN_SOURCES = Object.freeze({
+  "brotli_1.1.0-2.debian.tar.xz": "https://snapshot.debian.org/file/4cad3b75c791652657abb6ea166f1f8817afbb1a",
+  "brotli_1.1.0-2.dsc": "https://snapshot.debian.org/file/945cc97a14ad1f3355fe0dda327c0b0db0cb3047",
+  "brotli_1.1.0.orig.tar.gz": "https://snapshot.debian.org/file/c1a06bd9cb912a8b5f07b2bd504af78ec6d0335c"
+});
 const ALLOWED_INPUTS = new Set([
   "https://nodejs.org/dist/v22.23.4/node-v22.23.4-linux-x64.tar.xz",
-  "https://deb.debian.org/debian/pool/main/b/brotli/brotli_1.1.0-2.dsc",
-  "https://deb.debian.org/debian/pool/main/b/brotli/brotli_1.1.0.orig.tar.gz",
-  "https://deb.debian.org/debian/pool/main/b/brotli/brotli_1.1.0-2.debian.tar.xz",
+  ...Object.values(DEBIAN_SOURCES),
   "https://github.com/google/brotli/commit/da9806362874b9bd4b552a3af360b5d6347beb12.patch",
 ]);
 const CORPUS_BASE =
@@ -145,7 +148,7 @@ export async function fetchSecurityInputs(destination) {
       ...f,
       url: f.name.endsWith(".patch")
         ? "https://github.com/google/brotli/commit/" + f.name
-        : "https://deb.debian.org/debian/pool/main/b/brotli/" + f.name,
+        : DEBIAN_SOURCES[f.name],
     });
   }
   for (const f of rows)
