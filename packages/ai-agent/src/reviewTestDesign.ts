@@ -8,11 +8,14 @@ export const TestDesignReviewSchema = z.object({
   recommendedLevel: z.enum(["UNIT", "INTEGRATION", "CONTRACT", "COMPONENT", "END_TO_END", "MANUAL", "NEEDS_EVIDENCE"]),
   framework: AutomationFrameworkSchema.nullable(),
   rationale: z.string().min(1).max(3000),
-  improvements: z.array(z.object({ problem: z.string().max(1000), suggestion: z.string().max(2000) })).max(12),
-  proposedSteps: z.array(z.object({ action: z.string().max(1500), expectedResult: z.string().max(1500) })).max(30),
-  retainCoverage: z.array(z.string().max(1500)).max(10),
-  missingEvidence: z.array(z.string().max(1000)).max(10),
-  evidenceRefs: z.array(z.string().max(1000)).max(12),
+  // The model's tool input is not strictly enforced by Anthropic, so it can
+  // occasionally omit an empty list. Treat a missing list as empty rather
+  // than failing the whole (already charged) review.
+  improvements: z.array(z.object({ problem: z.string().max(1000), suggestion: z.string().max(2000) })).max(12).default([]),
+  proposedSteps: z.array(z.object({ action: z.string().max(1500), expectedResult: z.string().max(1500) })).max(30).default([]),
+  retainCoverage: z.array(z.string().max(1500)).max(10).default([]),
+  missingEvidence: z.array(z.string().max(1000)).max(10).default([]),
+  evidenceRefs: z.array(z.string().max(1000)).max(12).default([]),
 });
 export type TestDesignReview = z.infer<typeof TestDesignReviewSchema>;
 export const TEST_DESIGN_SYSTEM = `Review test design, not merely syntax. Recommend the lowest test level that actually proves the intended behavior. Consider determinism, setup, isolation, data, assertions, duplication, maintenance and execution cost. Recommend a framework based on supplied stack evidence; return null if the stack is unknown or manual testing is appropriate. A UI check of a pure calculation can be split into focused unit checks plus a thin UI wiring check, but never claim a unit test proves authentication, authorization, persistence, integration, accessibility, payments, or an end-to-end journey. Explicitly list coverage that must remain when shifting left. Do not conflate test level with business risk or priority. Propose concrete improved actions and expected outcomes while preserving the intent.
@@ -34,6 +37,7 @@ export async function reviewTestDesign(input: { caseData: unknown; evidence?: { 
       }, required: ["summary", "recommendedLevel", "framework", "rationale", "improvements", "proposedSteps", "retainCoverage", "missingEvidence", "evidenceRefs"],
     } }], tool_choice: { type: "tool", name: "emit_design_review" }, messages: [{ role: "user", content: JSON.stringify(input) }],
   }));
+  if (message.stop_reason === "max_tokens") throw new Error("Test design review output was incomplete.");
   const block = message.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
   if (!block) throw new Error("No test design review returned");
   const review = TestDesignReviewSchema.parse(block.input);
