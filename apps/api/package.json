@@ -12,15 +12,15 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1175.0",
-    "@aws-sdk/client-secrets-manager": "^3.1175.0",
-    "@aws-sdk/client-sesv2": "3.1175.0",
-    "@aws-sdk/s3-request-presigner": "^3.1175.0",
-    "@clerk/backend": "^3.31.4",
+    "@aws-sdk/client-s3": "^3.1180.0",
+    "@aws-sdk/client-secrets-manager": "^3.1180.0",
+    "@aws-sdk/client-sesv2": "3.1180.0",
+    "@aws-sdk/s3-request-presigner": "^3.1180.0",
+    "@clerk/backend": "^3.33.1",
     "@fastify/cors": "^11.4.1",
     "@fastify/rate-limit": "^11.3.0",
-    "@sentry/node": "^11.16.0",
-    "@trpc/server": "^11.29.7",
+    "@sentry/node": "^11.20.0",
+    "@trpc/server": "^11.32.2",
     "@vaettir/ai-agent": "workspace:*",
     "@vaettir/core": "workspace:*",
     "@vaettir/db": "workspace:*",
@@ -35,9 +35,9 @@
   },
   "devDependencies": {
     "@types/adm-zip": "^0.6.0",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
