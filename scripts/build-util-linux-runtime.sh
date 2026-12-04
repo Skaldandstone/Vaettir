@@ -36,7 +36,13 @@ PACKAGING
 for lib in libblkid.so.1 libmount.so.1 libsmartcols.so.1 libuuid.so.1; do
   nm -D --defined-only "/usr/lib/x86_64-linux-gnu/$lib" | awk '{print $3}' | sort -u > "$build/proof/$lib.baseline"
 done
-timeout 1800 env DEB_BUILD_OPTIONS=parallel=4 dpkg-buildpackage -B -us -uc > "$build/proof/package-build.log" 2>&1 || { tail -n 80 "$build/proof/package-build.log"; exit 1; }
+timeout 1800 env DEB_BUILD_OPTIONS=parallel=4 dpkg-buildpackage -B -us -uc > "$build/proof/package-build.log" 2>&1 || {
+  status=$?
+  # Bounded diagnostics cannot replace or mask the original package failure.
+  grep -n -B24 -A18 'FAILED' "$build/proof/package-build.log" | tail -c 65536 || true
+  tail -c 32768 "$build/proof/package-build.log"
+  exit "$status"
+}
 for package in bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux; do
   file="$build/${package}_2.42.4-1+vaettir1_amd64.deb"
   test "$(dpkg-deb -f "$file" Package)" = "$package"

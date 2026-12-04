@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
 export const NODE26_API_DOCKERFILE_SHA256 =
-  "aa4069de87ec2c55795f1ef616eafa9d69b179c526449dc5e26b8aee3b0fd290";
+  "f6019b7b9caf1c0f775be50fac80882d1a66d8e5817476882625ee34517a5cb9";
 export const PRE_NODE26_API_DOCKERFILE_SHA256 =
   "d15d3ecbecc3ea49f1af7f30805ef56815bac98a73b47a75a71357ea4495d3c0";
 export const NODE26_WEB_DOCKERFILE_SHA256 =
-  "bc2523a55b9d1d4bcd25c9a5fbe7f5ee57559cb53c9635167b0fcf466c589dc0";
+  "226d1d63dea95b9272698bc966749cecc7a51f106be6f5e2cdb782724fc8c90e";
 export const PRE_NODE26_WEB_DOCKERFILE_SHA256 =
   "3ef10df06706d0f45e4d0b1946a727b24faa38e27f861c99dc9541932dd9265b";
 
