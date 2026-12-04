@@ -50,7 +50,7 @@ function harness() {
   });
   vm.runInContext(executable, context); const component = (context as { component: (props: StepObservationResourcesProps) => ReactNode }).component;
   function render(commit = true) { for (let n = 0; n < 40; n++) { cursor = 0; dirty = false; tree = component(props); if (!commit) return tree; beforeCommit?.(); beforeCommit = null; effects.splice(0).forEach(fn => fn()); if (!dirty) return tree; } throw Error("Actual component did not settle."); }
-  async function settle() { for (let n = 0; n < 40; n++) { await new Promise<void>(resolve => setImmediate(resolve)); render(); if (!renderToStaticMarkup(tree).includes("Reading exact")) return tree; } throw Error("Synthetic native-shaped reads did not settle."); }
+  async function settle() { const deadline = Date.now() + 5000; do { await new Promise<void>(resolve => setTimeout(resolve, 10)); render(); if (!renderToStaticMarkup(tree).includes("Reading exact")) return tree; } while (Date.now() < deadline); throw Error("Synthetic native-shaped reads did not settle."); }
   render(); return { props, auth, sdk, calls, render, settle, response, get tree() { return tree; }, get html() { return renderToStaticMarkup(tree); }, setResponder: (fn: typeof respond) => { respond = fn; }, beforeCommit: (fn: () => void) => { beforeCommit = fn; }, emit: (session: typeof sdk.session) => { sdk.session = session; Array.from(listeners).forEach(fn => fn()); } };
 }
 

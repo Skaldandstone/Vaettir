@@ -2,6 +2,14 @@ import Link from "next/link";
 
 const topics = [
   {
+    id: "agent", label: "Agent", title: "Review agent suggestions", steps: [
+      "Choose the source or cases you want analyzed, then approve the AI analysis.",
+      "Vaettir examines that evidence and checks its proposals. It stops if the evidence or review budget is insufficient.",
+      "Review mappings, priorities, test drafts or strategy before saving. Analysis never approves or applies changes for you.",
+      "App navigation still needs its separate device approval. The agent cannot expand that permission.",
+    ],
+  },
+  {
     id: "import", label: "Imports", title: "Import test cases", steps: [
       "Open Import in your project and choose a spreadsheet or supported file.",
       "Check the suggested column mapping, especially the case title and expected result.",

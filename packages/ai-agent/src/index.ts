@@ -15,3 +15,5 @@ export * from "./recommendImportTypes.js";
 export * from "./smartCaseSuggestions.js";
 export * from "./reviewArchitecture.js";
 export { captureAiUsage, type AiUsage } from "./tracing.js";
+
+export { runReviewAgent, REVIEW_AGENT_POLICY } from "./reviewAgent.js";
