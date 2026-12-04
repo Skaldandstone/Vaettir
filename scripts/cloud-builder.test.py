@@ -37,7 +37,12 @@ class CloudBuilderTest(unittest.TestCase):
         self.assertEqual(command[-1], "-")
 
     def test_regular_build_keeps_native_cache_and_rechecks_runtime(self):
-        command, = worker.build_commands("a" * 40, "build-image")
+        utility, openssl, command = worker.build_commands("a" * 40, "build-image")
+        for step, target in ((utility, "util-linux-security"), (openssl, "openssl-security")):
+            self.assertEqual(step[step.index("--target") + 1], target)
+            self.assertIn("type=cacheonly", step)
+            self.assertNotIn("--load", step)
+            self.assertNotIn("--push", step)
         self.assertEqual(command[command.index("--no-cache-filter") + 1], "runtime")
         self.assertNotIn("--target", command)
         self.assertIn("--load", command)

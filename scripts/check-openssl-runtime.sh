@@ -16,20 +16,20 @@ verify() {
 case "$mode" in
   packages)
     for package in openssl libssl3t64 openssl-provider-legacy; do
-      file="${package}_3.5.9-1~deb13u1+vaettir1_amd64.deb"
+      file="${package}_3.5.10-1~deb13u1+vaettir1_amd64.deb"
       verify "/build/native/packages/$file" "/tmp/vaettir-openssl/$file"
     done
     ;;
   installed)
     for package in openssl libssl3t64 openssl-provider-legacy; do
-      test "$(dpkg-query -W -f='${Version}' "$package")" = '3.5.9-1~deb13u1+vaettir1'
+      test "$(dpkg-query -W -f='${Version}' "$package")" = '3.5.10-1~deb13u1+vaettir1'
     done
     verification=$(dpkg --verify openssl libssl3t64 openssl-provider-legacy)
     test -z "$verification"
     for lib in libcrypto.so.3 libssl.so.3; do
       verify "/build/native/extracted/usr/lib/x86_64-linux-gnu/$lib" "/usr/lib/x86_64-linux-gnu/$lib"
     done
-    openssl version | grep '^OpenSSL 3\.5\.9 '
+    openssl version | grep '^OpenSSL 3\.5\.10 '
     ;;
   *) exit 2 ;;
 esac
