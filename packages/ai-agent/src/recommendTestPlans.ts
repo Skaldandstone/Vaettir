@@ -1,6 +1,6 @@
 import { z } from "@vaettir/core/dist/validation.js";
 import Anthropic from "@anthropic-ai/sdk";
-import { traceAnthropicCall } from "./tracing.js";
+import { runReviewAgent } from "./reviewAgent.js";
 
 const MODEL = "claude-sonnet-5";
 
@@ -10,7 +10,7 @@ function getClient(): Anthropic {
     if (!process.env.ANTHROPIC_API_KEY) {
       throw new Error("ANTHROPIC_API_KEY is not set");
     }
-    client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+    client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0, timeout: 120_000 });
   }
   return client;
 }
@@ -74,8 +74,7 @@ export async function recommendTestPlansForDiff(input: RecommendTestPlansInput):
       ? input.testPlans.map((p) => `- id="${p.id}" name="${p.name}"${p.description ? `: ${p.description}` : ""}`).join("\n")
       : "(no existing test plans in this project)";
 
-  const message = await traceAnthropicCall("recommendTestPlansForDiff", MODEL, () =>
-    getClient().messages.create({
+  const message = await runReviewAgent({ operation: "recommendTestPlansForDiff", client: getClient(), context: { ...input }, request: {
       model: MODEL,
       max_tokens: 2048,
       system: SYSTEM_PROMPT,
@@ -87,8 +86,7 @@ export async function recommendTestPlansForDiff(input: RecommendTestPlansInput):
           content: `Existing test plans in this project:\n${plansText}\n\nThe diff:\n\n${input.diffContent}\n\nWhich plans are relevant, and does this diff warrant new test cases?`,
         },
       ],
-    }),
-  );
+  } });
 
   const toolUse = message.content.find((block): block is Anthropic.ToolUseBlock => block.type === "tool_use");
   if (!toolUse) {

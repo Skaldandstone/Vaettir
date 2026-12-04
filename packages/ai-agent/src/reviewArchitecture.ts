@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "@vaettir/core/dist/validation.js";
-import { traceAnthropicCall } from "./tracing.js";
+import { runReviewAgent } from "./reviewAgent.js";
 
 export const architectureEvidenceSchema = z.object({ id: z.string(), label: z.string(), kind: z.enum(["COMPONENT", "INTERACTION", "TEXT"]), quote: z.string(), line: z.number(), from: z.string().optional(), to: z.string().optional() });
 export const architectureCaseSchema = z.object({ id: z.string(), displayId: z.string(), title: z.string(), background: z.string().nullable(), given: z.array(z.string()), when: z.array(z.string()), then: z.array(z.string()), steps: z.array(z.object({ action: z.string(), expectedActionOrData: z.string().nullable(), expectedResult: z.string().nullable(), expectedResponse: z.string().nullable() })), sharedSteps: z.unknown(), verificationProfile: z.unknown() });
@@ -44,7 +44,7 @@ export async function reviewArchitecture(elements: z.infer<typeof architectureEv
     mappings: { type: "array", items: { type: "object", properties: { caseId: { type: "string" }, unmappedReason: { type: "string" }, matches: { type: "array", items: { type: "object", properties: { elementId: { type: "string" }, confidence: { type: "string", enum: ["HIGH", "MEDIUM", "LOW"] }, reason: { type: "string" }, caseEvidence: { type: "array", items: { type: "string" } }, diagramEvidence: { type: "array", items: { type: "string" } } }, required: ["elementId", "confidence", "reason", "caseEvidence", "diagramEvidence"] } } }, required: ["caseId", "unmappedReason", "matches"] } },
     suggestions: { type: "array", items: { type: "object", properties: { title: { type: "string" }, preconditions: { type: "array", items: { type: "string" } }, actions: { type: "array", items: { type: "string" } }, expectedResults: { type: "array", items: { type: "string" } }, elementIds: { type: "array", items: { type: "string" } }, diagramEvidence: { type: "array", items: { type: "string" } }, assumptions: { type: "array", items: { type: "string" } }, confidence: { type: "string", enum: ["HIGH", "MEDIUM", "LOW"] } }, required: ["title", "preconditions", "actions", "expectedResults", "elementIds", "diagramEvidence", "assumptions", "confidence"] } },
   }, required: ["mappings", "suggestions"] } };
-  const message = await traceAnthropicCall("reviewArchitecture", model, () => client.messages.create({ model, max_tokens: 16000, system: ARCHITECTURE_SYSTEM, tools: [tool], tool_choice: { type: "tool", name: tool.name }, messages: [{ role: "user", content: JSON.stringify(data) }] }));
+  const message = await runReviewAgent({ operation: "reviewArchitecture", client, context: data, validate: value => validateArchitectureReview(elements, cases, value), request: { model, max_tokens: 16000, system: ARCHITECTURE_SYSTEM, tools: [tool], messages: [{ role: "user", content: JSON.stringify(data) }] } });
   if (message.stop_reason === "max_tokens") throw new Error("Architecture review output was incomplete.");
   const output = message.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === tool.name);
   if (!output) throw new Error("Architecture analysis returned no structured output.");

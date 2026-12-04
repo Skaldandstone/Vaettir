@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "@vaettir/core/dist/validation.js";
-import { traceAnthropicCall } from "./tracing.js";
+import { runReviewAgent } from "./reviewAgent.js";
 
 const MODEL = "claude-sonnet-5";
 
@@ -10,7 +10,7 @@ function getClient(): Anthropic {
     if (!process.env.ANTHROPIC_API_KEY) {
       throw new Error("ANTHROPIC_API_KEY is not set");
     }
-    client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+    client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0, timeout: 120_000 });
   }
   return client;
 }
@@ -99,8 +99,7 @@ export async function generateQaStrategyDraft(input: GenerateQaStrategyInput): P
     .map(([type, count]) => `- ${type}: ${count}`)
     .join("\n");
 
-  const message = await traceAnthropicCall("generateQaStrategyDraft", MODEL, () =>
-    getClient().messages.create({
+  const message = await runReviewAgent({ operation: "generateQaStrategyDraft", client: getClient(), context: { ...input }, request: {
       model: MODEL,
       max_tokens: 1536,
       system: SYSTEM_PROMPT,
@@ -120,8 +119,7 @@ ${input.changesSummary ? `\nReal commit log for this build/release:\n${input.cha
 Draft a starter QA strategy for this.`,
         },
       ],
-    }),
-  );
+  } });
 
   const toolUse = message.content.find((block): block is Anthropic.ToolUseBlock => block.type === "tool_use");
   if (!toolUse) {

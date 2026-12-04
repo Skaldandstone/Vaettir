@@ -10,7 +10,7 @@ describe("test design review grounding", () => {
   });
   it("rejects fabricated source citations", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "synthetic-not-a-key");
-    create.mockResolvedValue({content:[{type:"tool_use",name:"emit_design_review",input:{summary:"Review",recommendedLevel:"NEEDS_EVIDENCE",framework:null,rationale:"Need code",improvements:[],proposedSteps:[],retainCoverage:[],missingEvidence:[],evidenceRefs:["invented-file.ts"]}}],usage:{input_tokens:1,output_tokens:1},model:"fixture"});
+    create.mockResolvedValue({stop_reason:"tool_use",content:[{type:"tool_use",name:"emit_design_review",input:{summary:"Review",recommendedLevel:"NEEDS_EVIDENCE",framework:null,rationale:"Need code",improvements:[],proposedSteps:[],retainCoverage:[],missingEvidence:[],evidenceRefs:["invented-file.ts"]}}],usage:{input_tokens:1,output_tokens:1},model:"fixture"});
     try { await expect(reviewTestDesign({caseData:{title:"Test"}})).rejects.toThrow("evidence that was not provided"); }
     finally { vi.unstubAllEnvs(); }
   });
