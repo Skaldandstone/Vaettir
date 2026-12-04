@@ -1,5 +1,5 @@
 # Pinned upstream SQLite, preserving NSS and libsqlite3.so.0 consumers.
-FROM public.ecr.aws/docker/library/node:22-trixie-slim@sha256:b26b04c123d9ff8ab646ceb18b9d75a1173acf64b9a401094b906d27b29338d4 AS sqlite-security
+FROM public.ecr.aws/docker/library/node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS sqlite-security
 RUN test "$(dpkg --print-architecture)" = amd64 \
     && apt-get update --error-on=any \
     && apt-get install -y --no-install-recommends openssl ca-certificates perl-base libpcre2-8-0 build-essential binutils python3 tcl8.6-dev libnss3-tools libsqlite3-0=3.46.1-7+deb13u2 \
