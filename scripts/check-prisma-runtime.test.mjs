@@ -226,11 +226,9 @@ test("image stages retain digest-pinned Trixie bases and patched Perl/OpenSSL be
     new URL("../Dockerfile.web", import.meta.url),
     "utf8",
   );
-  const base22 =
-    "public.ecr.aws/docker/library/node:22-trixie-slim@sha256:b26b04c123d9ff8ab646ceb18b9d75a1173acf64b9a401094b906d27b29338d4";
   const base26 =
-    "public.ecr.aws/docker/library/node:26-trixie-slim@sha256:e4db4c914bf8ad241bd24804fc25d272d89bad97e68cdc8a1414862790a02c39";
-  const baseForStage = (name) => name === "sqlite-security" ? base22 : base26;
+    "public.ecr.aws/docker/library/node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389";
+  const baseForStage = () => base26;
   for (const [source, names] of [
     [
       api,
@@ -279,11 +277,9 @@ test("derived LLVM stages reject unpinned, unrelated, forward and incompletely g
     new URL("../Dockerfile.api", import.meta.url),
     "utf8",
   ).replaceAll("\r\n", "\n");
-  const base22 =
-    "public.ecr.aws/docker/library/node:22-trixie-slim@sha256:b26b04c123d9ff8ab646ceb18b9d75a1173acf64b9a401094b906d27b29338d4";
   const base26 =
-    "public.ecr.aws/docker/library/node:26-trixie-slim@sha256:e4db4c914bf8ad241bd24804fc25d272d89bad97e68cdc8a1414862790a02c39";
-  const baseForStage = (name) => name === "sqlite-security" ? base22 : base26;
+    "public.ecr.aws/docker/library/node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389";
+  const baseForStage = () => base26;
   const names = [
     "sqlite-security",
     "vendor-build",
