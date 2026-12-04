@@ -3,3 +3,4 @@
 *.sh text eol=lf
 # Migration checksums must match rehearsed Git blobs, independent of checkout.
 *.sql text eol=lf
+scripts/public-keys/util-linux-debian-8069606DEB246B28B2B8F9B4478B634428A36B72.asc text eol=lf

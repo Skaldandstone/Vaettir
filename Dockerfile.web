@@ -103,7 +103,10 @@ RUN pnpm install --frozen-lockfile \
 # Full-suite-tested native packages from the dedicated cloud builder.
 FROM 051722405355.dkr.ecr.us-east-2.amazonaws.com/vaettir-api@sha256:25619e6ee148b0fee633fd8588e81f6a05f27df7fbbb76f0a2367b77038ea62e AS glibc-security
 
-FROM 051722405355.dkr.ecr.us-east-2.amazonaws.com/vaettir-api@sha256:07dd763e49df4e754c8000878af8f9bd6cf1aa1d2836cb4b06893bf479d96a90 AS openssl-security
+# Signed, full-suite-tested native packages; see scripts/*-runtime-artifact.json.
+FROM 051722405355.dkr.ecr.us-east-2.amazonaws.com/vaettir-api@sha256:df34284ae44c785f1e2104272e18af703cdd14f9ac7dd25cb671d1bf78d2bf51 AS openssl-security
+
+FROM 051722405355.dkr.ecr.us-east-2.amazonaws.com/vaettir-api@sha256:d378061aed6203c52f7b23c15f5058fdb43ab7e0867b4f1a0b61a6c674b9407b AS util-linux-security
 
 FROM public.ecr.aws/docker/library/node:26-trixie-slim@sha256:e4db4c914bf8ad241bd24804fc25d272d89bad97e68cdc8a1414862790a02c39 AS runtime
 LABEL vaettir.next-static-cohorts="1"
@@ -129,9 +132,13 @@ COPY --from=glibc-security /build/glibc-runtime/libc-bin_2.43-7+vaettir1_amd64.d
 COPY --from=openssl-security /packages/ /tmp/vaettir-openssl/
 COPY --from=openssl-security /proof/artifact-sha256.txt /proof/source-signature.status /proof/openssl-runtime-sources.json /usr/share/vaettir/openssl/
 COPY scripts/check-openssl-runtime.sh /app/scripts/
+COPY --from=util-linux-security /build/native/packages/ /tmp/vaettir-util-linux/
+COPY --from=util-linux-security /build/native/proof/ /usr/share/vaettir/util-linux/
+COPY scripts/check-util-linux-runtime.sh /app/scripts/
+RUN --network=none sh /app/scripts/check-util-linux-runtime.sh packages
 RUN --network=none sh /app/scripts/check-openssl-runtime.sh packages
 RUN apt-get update --error-on=any \
-    && apt-get install -y --no-install-recommends openssl ca-certificates perl-base libpcre2-8-0 libzstd1 /tmp/vaettir-vendor/*.deb /tmp/vaettir-openssl/*.deb \
+    && apt-get install -y --no-install-recommends openssl ca-certificates perl-base libpcre2-8-0 libzstd1 /tmp/vaettir-vendor/*.deb /tmp/vaettir-openssl/*.deb /tmp/vaettir-util-linux/*.deb \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' perl-base)" ge '5.40.1-6+deb13u1' \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libpcre2-8-0)" ge '10.46-1~deb13u3' \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' libzstd1)" ge '1.5.7+dfsg-1+deb13u1' \
@@ -142,8 +149,8 @@ RUN apt-get update --error-on=any \
     && test "$(dpkg-query -W -f='${Version}' libc6)" = '2.43-7+vaettir1' \
     && test "$(printf '\303\251' | iconv -f UTF-8 -t ISO-8859-1 | od -An -tx1 | tr -d ' \n')" = e9 \
     && rm /tmp/vaettir-vendor/libc6_2.43-7+vaettir1_amd64.deb /tmp/vaettir-vendor/libc-bin_2.43-7+vaettir1_amd64.deb \
-    && dpkg --path-include='/usr/share/doc/*' --path-include='/usr/share/man/*' --path-include='/usr/share/lintian/*' --install /tmp/vaettir-openssl/*.deb \
-    && rm /tmp/vaettir-openssl/*.deb \
+    && dpkg --path-include='/usr/share/doc/*' --path-include='/usr/share/man/*' --path-include='/usr/share/lintian/*' --install /tmp/vaettir-openssl/*.deb /tmp/vaettir-util-linux/*.deb \
+    && rm /tmp/vaettir-openssl/*.deb /tmp/vaettir-util-linux/*.deb \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 1001 nodejs \
     && useradd --system --uid 1001 --gid nodejs nextjs
@@ -177,6 +184,7 @@ RUN --network=none timeout 60 dpkg --install /tmp/vaettir-sqlite.deb \
     && node /app/scripts/check-sqlite-runtime.mjs --installed /usr/share/vaettir/sqlite-security
 
 RUN --network=none sh /app/scripts/check-openssl-runtime.sh installed
+RUN --network=none sh /app/scripts/check-util-linux-runtime.sh installed
 USER nextjs
 RUN --network=none node /app/scripts/check-sqlite-runtime.mjs --installed /usr/share/vaettir/sqlite-security
 RUN --network=none node scripts/check-dash-runtime.mjs
