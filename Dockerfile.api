@@ -173,7 +173,7 @@ COPY --from=glibc-security /build/glibc-runtime/libc-bin_2.43-7+vaettir1_amd64.d
 # Signed, full-suite-tested native packages; see scripts/*-runtime-artifact.json.
 FROM 051722405355.dkr.ecr.us-east-2.amazonaws.com/vaettir-api@sha256:df34284ae44c785f1e2104272e18af703cdd14f9ac7dd25cb671d1bf78d2bf51 AS openssl-security
 
-FROM 051722405355.dkr.ecr.us-east-2.amazonaws.com/vaettir-api@sha256:8c33120ac417f766d3758775c112e4586ff6f1d06ca901ffc97ecce0cc8a58f7 AS util-linux-security
+FROM 051722405355.dkr.ecr.us-east-2.amazonaws.com/vaettir-api@sha256:d378061aed6203c52f7b23c15f5058fdb43ab7e0867b4f1a0b61a6c674b9407b AS util-linux-security
 
 FROM public.ecr.aws/docker/library/node:26-trixie-slim@sha256:e4db4c914bf8ad241bd24804fc25d272d89bad97e68cdc8a1414862790a02c39 AS runtime
 

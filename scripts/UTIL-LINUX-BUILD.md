@@ -9,10 +9,10 @@ the upstream non-root harness ignores them.
 
 The package builder verifies the source signature and file hashes, runs Debian's
 complete package build with its test suite, checks retained library exports and
-SONAMEs, and hashes the seven runtime packages. No `nocheck` or test edits apply.
+SONAMEs, and hashes the nine runtime packages. No `nocheck` or test edits apply.
 Upstream's supported skips remain visible in the package-build log.
 
-Publish only after container exit zero, the complete suite passes, all seven
+Publish only after container exit zero, the complete suite passes, all nine
 package hashes match, and the container inspection confirms the restrictions
 above. Retain `package-build.log`, source signature, ABI proof and the build's
 source commit/archive hash with the packages. The artifact is a scratch image

@@ -1,5 +1,5 @@
 {
-  "image": "051722405355.dkr.ecr.us-east-2.amazonaws.com/vaettir-api@sha256:8c33120ac417f766d3758775c112e4586ff6f1d06ca901ffc97ecce0cc8a58f7",
+  "image": "051722405355.dkr.ecr.us-east-2.amazonaws.com/vaettir-api@sha256:d378061aed6203c52f7b23c15f5058fdb43ab7e0867b4f1a0b61a6c674b9407b",
   "purpose": "util-linux-native-packages",
   "runtimeEligible": false,
   "sourceCommit": "ae15a62d94df77c4c4e97b19aa8e6e8ac3560582",
@@ -7,10 +7,12 @@
   "sourceManifestSha256": "32572a24bc7f28d9efa00d51166e1f7aafa3f81791a1957be7c6cb2feaf7b8ec",
   "nativeBuildRun": "f5e02e812ef0411d90e32a4466a189e8",
   "packages": {
+    "login_4.16.0-2+really2.42.4-1+vaettir1_amd64.deb": "9a2aac4e387f0b225c755a9a1e56e7860daefa99c31edfc93e5fb4f800dd025a",
     "libuuid1_2.42.4-1+vaettir1_amd64.deb": "ce8a6308fe1baf6dadafb2c46f6df83c387a1330966d5fdf92f1a76febb810cb",
     "libmount1_2.42.4-1+vaettir1_amd64.deb": "551498b7b518609c8a72a44eb2f763ed88aa4a1926269b9478cf20bfbe262688",
     "libblkid1_2.42.4-1+vaettir1_amd64.deb": "5ba368a1f9c10c31d4e74b8cd47bc41bc768ee5fd84d9b31af3fbf8ab72c5fd6",
     "libsmartcols1_2.42.4-1+vaettir1_amd64.deb": "f33413ad529917fdf08745918281491d9ebe472aeed5250882b98f8ecb960101",
+    "liblastlog2-2_2.42.4-1+vaettir1_amd64.deb": "d2515b350a8bc100ab9bc4c8ad8502fd553729caf1fe861f5791488632f75adf",
     "bsdutils_2.42.4-1+vaettir1_amd64.deb": "27907e6f7e8d2c491b62a235de0a71569808e923da8c7ee6e003950dd48ee74e",
     "mount_2.42.4-1+vaettir1_amd64.deb": "306652873b13d2e9e63e4cf08820f689fffa99095f48e2704e7a24baecaae922",
     "util-linux_2.42.4-1+vaettir1_amd64.deb": "72f20afebee1625087dee8d424d0022d2d21ee4ca613f0e5100ce58f250ac518"
@@ -25,5 +27,16 @@
     "suiteCounts": [
       "368"
     ]
+  },
+  "packageSelectionSupplement": {
+    "originalBuildRun": "f5e02e812ef0411d90e32a4466a189e8",
+    "addedPackages": [
+      "liblastlog2-2_2.42.4-1+vaettir1_amd64.deb",
+      "login_4.16.0-2+really2.42.4-1+vaettir1_amd64.deb"
+    ],
+    "reason": "Include every installed binary from the util-linux source package",
+    "abiVerifierContainer": "6e0e14433c6540a95461649de9eb8327fdd7660d200b6828d717814a41b1ae4a",
+    "additionalLibrary": "liblastlog2.so.2",
+    "abiPassed": true
   }
 }

@@ -33,7 +33,7 @@ writeFileSync('debian/control',control);
 const old=readFileSync('debian/changelog','utf8');assert(old.startsWith('util-linux (2.42.4-1)'));
 writeFileSync('debian/changelog',`util-linux (2.42.4-1+vaettir1) trixie; urgency=high\n\n  * Rebuild maintained security fixes for Trixie with debhelper 13.\n    Retain the complete upstream tests and Debian runtime configuration.\n\n -- Vaettir Runtime Build <runtime-build@skaldandstone.com>  Fri, 04 Dec 2026 00:00:00 +0000\n\n${old}`);
 PACKAGING
-for lib in libblkid.so.1 libmount.so.1 libsmartcols.so.1 libuuid.so.1; do
+for lib in libblkid.so.1 libmount.so.1 libsmartcols.so.1 libuuid.so.1 liblastlog2.so.2; do
   nm -D --defined-only "/usr/lib/x86_64-linux-gnu/$lib" | awk '{print $3}' | sort -u > "$build/proof/$lib.baseline"
 done
 timeout 1800 env DEB_BUILD_OPTIONS=parallel=4 dpkg-buildpackage -B -us -uc > "$build/proof/package-build.log" 2>&1 || {
@@ -43,16 +43,18 @@ timeout 1800 env DEB_BUILD_OPTIONS=parallel=4 dpkg-buildpackage -B -us -uc > "$b
   tail -c 32768 "$build/proof/package-build.log"
   exit "$status"
 }
-for package in bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux; do
-  file="$build/${package}_2.42.4-1+vaettir1_amd64.deb"
+for package in bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux liblastlog2-2 login; do
+  binary_version=2.42.4-1+vaettir1
+  if [ "$package" = login ]; then binary_version=4.16.0-2+really$binary_version; fi
+  file="$build/${package}_${binary_version}_amd64.deb"
   test "$(dpkg-deb -f "$file" Package)" = "$package"
-  version=2.42.4-1+vaettir1
-  if [ "$package" = bsdutils ]; then version=1:$version; fi
+  version=$binary_version
+  if [ "$package" = bsdutils ] || [ "$package" = login ]; then version=1:$version; fi
   test "$(dpkg-deb -f "$file" Version)" = "$version"
   dpkg-deb -x "$file" "$build/extracted"
   cp "$file" "$build/packages/"
 done
-for lib in libblkid.so.1 libmount.so.1 libsmartcols.so.1 libuuid.so.1; do
+for lib in libblkid.so.1 libmount.so.1 libsmartcols.so.1 libuuid.so.1 liblastlog2.so.2; do
   candidate="$build/extracted/usr/lib/x86_64-linux-gnu/$lib"
   nm -D --defined-only "$candidate" | awk '{print $3}' | sort -u > "$build/proof/$lib.candidate"
   test -z "$(comm -23 "$build/proof/$lib.baseline" "$build/proof/$lib.candidate")"
