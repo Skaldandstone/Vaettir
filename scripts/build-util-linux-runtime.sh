@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+test "$(id -u)" != 0
 input=${1:?Pinned input directory required}
 build=${2:?Fresh build directory required}
 scripts=${3:?Source scripts required}
