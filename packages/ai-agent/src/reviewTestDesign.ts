@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "@vaettir/core/dist/validation.js";
 import { AutomationFrameworkSchema } from "./generateAutomationDraft.js";
-import { traceAnthropicCall } from "./tracing.js";
+import { runReviewAgent } from "./reviewAgent.js";
 
 export const TestDesignReviewSchema = z.object({
   summary: z.string().min(1).max(2000),
@@ -25,7 +25,12 @@ export async function reviewTestDesign(input: { caseData: unknown; evidence?: { 
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not set");
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0, timeout: 90000 });
   const text = { type: "string" as const };
-  const message = await traceAnthropicCall("reviewTestDesign", "claude-sonnet-5", () => client.messages.create({
+  const validate = (value: unknown) => {
+    const review = TestDesignReviewSchema.parse(value);
+    if (review.evidenceRefs.some(ref => ref !== "test-case" && ref !== input.evidence?.ref)) throw new Error("Review referenced evidence that was not provided");
+    return review;
+  };
+  const message = await runReviewAgent({ operation: "reviewTestDesign", client, context: { ...input }, validate, request: {
     model: "claude-sonnet-5", max_tokens: 4096, system: TEST_DESIGN_SYSTEM,
     tools: [{ name: "emit_design_review", description: "Suggest improved test design without applying changes", input_schema: {
       type: "object", properties: {
@@ -36,7 +41,7 @@ export async function reviewTestDesign(input: { caseData: unknown; evidence?: { 
         retainCoverage: { type: "array", items: text }, missingEvidence: { type: "array", items: text }, evidenceRefs: { type: "array", items: text },
       }, required: ["summary", "recommendedLevel", "framework", "rationale", "improvements", "proposedSteps", "retainCoverage", "missingEvidence", "evidenceRefs"],
     } }], tool_choice: { type: "tool", name: "emit_design_review" }, messages: [{ role: "user", content: JSON.stringify(input) }],
-  }));
+  } });
   if (message.stop_reason === "max_tokens") throw new Error("Test design review output was incomplete.");
   const block = message.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
   if (!block) throw new Error("No test design review returned");

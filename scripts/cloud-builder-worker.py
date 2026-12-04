@@ -37,7 +37,12 @@ def build_commands(commit, phase):
         common + ["--no-cache-filter", "runtime", "--load", "--tag",
                   "vaettir-api:" + commit, "-"],
     ]
-    return [commands[0] if phase == "prepare-native" else commands[1]]
+    if phase == "prepare-native":
+        return [commands[0]]
+    # Validate the two small security layers before unrelated native compiles.
+    # The final build consumes their exact BuildKit inputs and still rechecks runtime.
+    return [common + ["--target", target, "--output", "type=cacheonly", "-"]
+            for target in ("util-linux-security", "openssl-security")] + [commands[1]]
 
 
 def main():

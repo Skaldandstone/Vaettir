@@ -1,14 +1,14 @@
 // TEST FIXTURE ONLY. Never use this inverse for runtime or source admission.
-// Restores the exact pre-Node-26 Dockerfiles from this single reviewed pin update.
+// Restores exact pre-Node-26 fixtures from the reviewed current runtime sources.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
 export const NODE26_API_DOCKERFILE_SHA256 =
-  "c39a3cb2a366548d772dd7238597187b7e14cd5f747939cf93a47807d3e9bea8";
+  "3e301de69d847dbf3d09a2317e9a834c8d6049021806f06121add6f4a9337a83";
 export const PRE_NODE26_API_DOCKERFILE_SHA256 =
   "d15d3ecbecc3ea49f1af7f30805ef56815bac98a73b47a75a71357ea4495d3c0";
 export const NODE26_WEB_DOCKERFILE_SHA256 =
-  "361fa6139a5377da03383005664cec841f6e8a24f73eba823eaf5326aefb66b2";
+  "4cb6220b2ccb528276e92830f081e58d547e9370fde4bac26b7e5f4a7aff7202";
 export const PRE_NODE26_WEB_DOCKERFILE_SHA256 =
   "3ef10df06706d0f45e4d0b1946a727b24faa38e27f861c99dc9541932dd9265b";
 
@@ -35,10 +35,15 @@ export function restorePreNode26DockerfileFixture(raw) {
     .replace("# Exact ABI-test baseline remains available outside the rolling APT index.\nADD --checksum=sha256:0fb79f88db210afbd69282ab9649e525f393ec6950ca34da1a6b359250b8d7db https://snapshot.debian.org/file/e5e9327d88edff7e03a5d9f9ab0c46c1d8c06536 /tmp/vaettir-brotli-baseline.deb\n", "")
     .replace("debian-keyring /tmp/vaettir-brotli-baseline.deb ", "debian-keyring libbrotli1=1.1.0-2+b7 ")
     .replace(/FROM [^\n]+ AS glibc-security\n[\s\S]*?(?=FROM [^\n]+ AS runtime\n)/, "")
+    .replace("# Signed, full-suite-tested native packages; see scripts/*-runtime-artifact.json.\n", "")
     .replace(/^COPY --from=glibc-security.*\n/gm, "")
     .replace(/^COPY --from=openssl-security.*\n/gm, "")
     .replace(/^COPY scripts\/check-openssl-runtime\.sh.*\n/gm, "")
     .replace(/^RUN --network=none sh \/app\/scripts\/check-openssl-runtime\.sh (?:packages|installed)\n/gm, "")
+    .replace(/^COPY --from=util-linux-security.*\n/gm, "")
+    .replace(/^COPY scripts\/check-util-linux-runtime\.sh.*\n/gm, "")
+    .replace(/^RUN --network=none sh \/app\/scripts\/check-util-linux-runtime\.sh (?:packages|installed)\n/gm, "")
+    .replace(" /tmp/vaettir-util-linux/*.deb ", " ")
     .replace(/^    && dpkg --path-include=.*--install \/tmp\/vaettir-openssl\/\*\.deb.*\n/gm, "")
     .replace(/^    && rm \/tmp\/vaettir-openssl\/\*\.deb.*\n/gm, "")
     .replace(" /tmp/vaettir-vendor/*.deb /tmp/vaettir-openssl/*.deb ", " /tmp/vaettir-vendor/*.deb ")

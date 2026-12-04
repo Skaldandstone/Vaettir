@@ -1,6 +1,6 @@
 import { z } from "@vaettir/core/dist/validation.js";
 import Anthropic from "@anthropic-ai/sdk";
-import { traceAnthropicCall } from "./tracing.js";
+import { runReviewAgent } from "./reviewAgent.js";
 
 const MODEL = "claude-sonnet-5";
 
@@ -94,7 +94,7 @@ function getClient(): Anthropic {
   if (!client) {
     if (!process.env.ANTHROPIC_API_KEY)
       throw new Error("ANTHROPIC_API_KEY is not set");
-    client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+    client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 0, timeout: 120_000 });
   }
   return client;
 }
@@ -293,19 +293,12 @@ function buildPromptContent(input: GenerateTestCasesFromLiveAppInput): string {
 export async function generateTestCasesFromLiveApp(
   input: GenerateTestCasesFromLiveAppInput,
 ): Promise<{ testCases: CoverageAwareLiveAppTestCase[] }> {
-  const message = await traceAnthropicCall(
-    "generateTestCasesFromLiveApp",
-    MODEL,
-    () =>
-      getClient().messages.create({
-        model: MODEL,
-        max_tokens: 6144,
-        system: SYSTEM_PROMPT,
-        tools: [EMIT_TEST_CASES_TOOL],
-        tool_choice: { type: "tool", name: "emit_test_cases" },
-        messages: [{ role: "user", content: buildPromptContent(input) }],
-      }),
-  );
+  const message = await runReviewAgent({
+    operation: "generateTestCasesFromLiveApp", client: getClient(), context: { ...input },
+    validate: value => AgentResponseSchema.parse(value),
+    request: { model: MODEL, max_tokens: 6144, system: SYSTEM_PROMPT, tools: [EMIT_TEST_CASES_TOOL],
+      messages: [{ role: "user", content: buildPromptContent(input) }] },
+  });
   const toolUse = message.content.find(
     (block): block is Anthropic.ToolUseBlock => block.type === "tool_use",
   );

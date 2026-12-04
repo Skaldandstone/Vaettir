@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "@vaettir/core/dist/validation.js";
-import { traceAnthropicCall } from "./tracing.js";
+import { runReviewAgent } from "./reviewAgent.js";
 import { IMPORT_TEST_TYPES, importTypeCaseSchema } from "./recommendImportTypes.js";
 
 export const SMART_IMPORT_FIELDS = ["title", "given", "when", "then", "priority", "tags", "testType", "automationStatus", "externalId"] as const;
@@ -66,11 +66,16 @@ async function call(operation: string, system: string, input: unknown, signal?: 
   const tool: Anthropic.Tool = { name: "suggest", description: "Return the complete reviewed proposals in the specified result object.", input_schema: {
     type: "object", properties: { result: { type: "object", properties: { [property]: { type: "array", items: { type: "object", properties, required: Object.keys(properties), additionalProperties: false } } }, required: [property], additionalProperties: false } }, required: ["result"], additionalProperties: false,
   } };
-  const message = await traceAnthropicCall(operation, model, () => client.messages.create({
-    model, max_tokens: 8192, system,
-    tools: [tool],
-    tool_choice: { type: "tool", name: "suggest" }, messages: [{ role: "user", content: JSON.stringify(input) }],
-  }, { signal }));
+  const message = await runReviewAgent({ operation, client, signal,
+    context: input as Record<string, unknown>,
+    validate: value => {
+      const result = z.object({ result: z.unknown() }).parse(value).result;
+      return mapping
+        ? validateSmartMapping((input as { headers: string[] }).headers, (input as { rows: string[][] }).rows, result)
+        : validateSmartCases((input as { cases: SmartCase[] }).cases, result);
+    },
+    request: { model, max_tokens: 8192, system, tools: [tool], messages: [{ role: "user", content: JSON.stringify(input) }] },
+  });
   if (message.stop_reason === "max_tokens") throw new Error("Suggestion response was incomplete. Nothing was applied.");
   const block = message.content.find((b): b is Anthropic.ToolUseBlock => b.type === "tool_use" && b.name === "suggest");
   if (!block) throw new Error("The analysis returned no suggestions.");
