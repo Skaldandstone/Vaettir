@@ -6,6 +6,18 @@ const glibcArtifact = JSON.parse(readFileSync(new URL("./glibc-runtime-artifact.
 assert.equal(glibcArtifact.purpose, "glibc-native-packages");
 assert.equal(glibcArtifact.runtimeEligible, false);
 assert.equal(glibcArtifact.sourceManifestSha256, createHash("sha256").update(readFileSync(new URL("./glibc-runtime-sources.json", import.meta.url), "utf8").replaceAll("\r\n", "\n")).digest("hex"));
+
+const nativeArtifacts = new Map(["openssl", "util-linux"].map((component) => {
+  const artifact = JSON.parse(readFileSync(new URL(`./${component}-runtime-artifact.json`, import.meta.url), "utf8"));
+  assert.equal(artifact.purpose, `${component}-native-packages`);
+  assert.equal(artifact.runtimeEligible, false);
+  assert.match(artifact.image, /^051722405355\.dkr\.ecr\.us-east-2\.amazonaws\.com\/vaettir-api@sha256:[a-f0-9]{64}$/);
+  assert.equal(artifact.sourceManifestSha256, createHash("sha256").update(readFileSync(new URL(`./${component}-runtime-sources.json`, import.meta.url), "utf8").replaceAll("\r\n", "\n")).digest("hex"));
+  assert.match(artifact.sourceCommit, /^[a-f0-9]{40}$/);
+  assert.match(artifact.packageBuildLogSha256, /^[a-f0-9]{64}$/);
+  return [`${component}-security`, artifact];
+}));
+assert.deepEqual(nativeArtifacts.get("util-linux-security").environment, {nonroot:true,network:"none",privileged:false,hostMounts:false,noNewPrivileges:true,suiteCounts:["368"]});
 import {
   checkPrismaRuntime,
   prismaEngineTarget,
@@ -117,8 +129,8 @@ function assertPatchedPinnedStages(source, names, base) {
   );
   const verifiedBaseStages = new Set();
   for (const [, image, name, content] of stages) {
-    if (name === "openssl-security") {
-      assert.equal(image, "051722405355.dkr.ecr.us-east-2.amazonaws.com/vaettir-api@sha256:07dd763e49df4e754c8000878af8f9bd6cf1aa1d2836cb4b06893bf479d96a90");
+    if (nativeArtifacts.has(name)) {
+      assert.equal(image, nativeArtifacts.get(name).image);
       continue;
     }
     if (name === "glibc-security" && image === glibcArtifact.image) {
@@ -235,11 +247,11 @@ test("image stages retain digest-pinned Trixie bases and patched Perl/OpenSSL be
         "git-openssl-build",
         "glibc-security",
         "glibc-runtime-artifact",
-        "openssl-security",
+        "openssl-security", "util-linux-security",
         "runtime",
       ],
     ],
-    [web, ["sqlite-security", "node-brotli-security", "native-build", "builder", "glibc-security", "openssl-security", "runtime"]],
+    [web, ["sqlite-security", "node-brotli-security", "native-build", "builder", "glibc-security", "openssl-security", "util-linux-security", "runtime"]],
   ]) {
     assertPatchedPinnedStages(source, names, baseForStage);
   }
@@ -285,7 +297,7 @@ test("derived LLVM stages reject unpinned, unrelated, forward and incompletely g
     "git-openssl-build",
     "glibc-security",
     "glibc-runtime-artifact",
-    "openssl-security",
+    "openssl-security", "util-linux-security",
     "runtime",
   ];
   assertPatchedPinnedStages(source, names, baseForStage);
