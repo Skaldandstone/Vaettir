@@ -35,12 +35,14 @@
       {
         "name": "curl_8.22.0-1.dsc",
         "sha256": "b4872ef4875931c852f0a919db53481395fad36a9c39c0a20917b8abfae9f10a",
-        "maxBytes": 10000
+        "maxBytes": 10000,
+        "sourceUrl": "https://snapshot.debian.org/file/ce174b8c5658c783748ec57667bcaeb58be864b7"
       },
       {
         "name": "curl_8.22.0.orig.tar.gz",
         "sha256": "d54dd598bf05927a726deb38df31c6a255ba83ff1de57c5d1464dac3ed8f44a1",
-        "maxBytes": 5000000
+        "maxBytes": 5000000,
+        "sourceUrl": "https://curl.se/download/curl-8.22.0.tar.gz"
       },
       {
         "name": "curl_8.22.0.orig.tar.gz.asc",
@@ -51,7 +53,8 @@
       {
         "name": "curl_8.22.0-1.debian.tar.xz",
         "sha256": "5c20c1b4eab8a991d1a4a543d36c96c56291bf36337452756796765506b8821c",
-        "maxBytes": 100000
+        "maxBytes": 100000,
+        "sourceUrl": "https://snapshot.debian.org/file/aa24220d933fb28056df70644a296efd978a100d"
       }
     ]
   }
