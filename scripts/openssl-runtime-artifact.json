@@ -1,0 +1,15 @@
+{
+  "image": "051722405355.dkr.ecr.us-east-2.amazonaws.com/vaettir-api@sha256:df34284ae44c785f1e2104272e18af703cdd14f9ac7dd25cb671d1bf78d2bf51",
+  "purpose": "openssl-native-packages",
+  "runtimeEligible": false,
+  "sourceCommit": "6d708fc2714b956c3bd1c0bdb6bc9496a869e5d7",
+  "producerDockerfile": "Dockerfile.api",
+  "sourceManifestSha256": "d5d4779adf96349f4fe495a755864041ef5921f4e2c78ab2d11e63d91435fe21",
+  "nativeBuildRun": "bbfe6ac58a904fd18d6878061ab13f1d",
+  "packages": {
+    "openssl-provider-legacy_3.5.10-1~deb13u1+vaettir1_amd64.deb": "aba31c4ef731554fbde47038b2ba7c16746a665ce012acea75e07b80dcfd17a9",
+    "libssl3t64_3.5.10-1~deb13u1+vaettir1_amd64.deb": "89d2971f098a383ebe1737ff20326e6e7e30f9b1093304133968a2734b429a35",
+    "openssl_3.5.10-1~deb13u1+vaettir1_amd64.deb": "19c71d966640cc9052659fa85f2c9e9fcf0ed50efbf9a529f74ca6c3edb070d9"
+  },
+  "packageBuildLogSha256": "5178b84ac67d59462520219050a08db107fe881ead295ae06e8a6fb334d0ed15"
+}

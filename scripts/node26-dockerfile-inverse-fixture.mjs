@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
 export const NODE26_API_DOCKERFILE_SHA256 =
-  "f6019b7b9caf1c0f775be50fac80882d1a66d8e5817476882625ee34517a5cb9";
+  "404385e54273fb68a2cd1f1991732c493d8c05ac739eaac72869b3d7ecf70bc3";
 export const PRE_NODE26_API_DOCKERFILE_SHA256 =
   "d15d3ecbecc3ea49f1af7f30805ef56815bac98a73b47a75a71357ea4495d3c0";
 export const NODE26_WEB_DOCKERFILE_SHA256 =
-  "226d1d63dea95b9272698bc966749cecc7a51f106be6f5e2cdb782724fc8c90e";
+  "2cc86e8ecb259e51241ac2be28c3090f7c72cf4631f8e2592d8adaaef980e040";
 export const PRE_NODE26_WEB_DOCKERFILE_SHA256 =
   "3ef10df06706d0f45e4d0b1946a727b24faa38e27f861c99dc9541932dd9265b";
 
@@ -35,6 +35,7 @@ export function restorePreNode26DockerfileFixture(raw) {
     .replace("# Exact ABI-test baseline remains available outside the rolling APT index.\nADD --checksum=sha256:0fb79f88db210afbd69282ab9649e525f393ec6950ca34da1a6b359250b8d7db https://snapshot.debian.org/file/e5e9327d88edff7e03a5d9f9ab0c46c1d8c06536 /tmp/vaettir-brotli-baseline.deb\n", "")
     .replace("debian-keyring /tmp/vaettir-brotli-baseline.deb ", "debian-keyring libbrotli1=1.1.0-2+b7 ")
     .replace(/FROM [^\n]+ AS glibc-security\n[\s\S]*?(?=FROM [^\n]+ AS runtime\n)/, "")
+    .replace("# Signed, full-suite-tested native packages; see scripts/*-runtime-artifact.json.\n", "")
     .replace(/^COPY --from=glibc-security.*\n/gm, "")
     .replace(/^COPY --from=openssl-security.*\n/gm, "")
     .replace(/^COPY scripts\/check-openssl-runtime\.sh.*\n/gm, "")
