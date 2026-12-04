@@ -110,7 +110,8 @@
                     "ecr:CompleteLayerUpload",
                     "ecr:PutImage",
                     "ecr:DescribeImages",
-                    "ecr:BatchGetImage"
+                    "ecr:BatchGetImage",
+                    "ecr:GetDownloadUrlForLayer"
                   ],
                   "Resource": {
                     "Fn::Sub": "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/vaettir-api"

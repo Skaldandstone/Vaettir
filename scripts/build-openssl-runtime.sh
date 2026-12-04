@@ -11,9 +11,9 @@ import{readFileSync}from'node:fs';import{createHash}from'node:crypto';import{joi
 const[input,scripts]=process.argv.slice(2),m=JSON.parse(readFileSync(join(scripts,'openssl-runtime-sources.json')));
 for(const p of [...m.files,...m.patches]){const b=readFileSync(join(input,p.name));if(b.length!==p.bytes||createHash('sha256').update(b).digest('hex')!==p.sha256)throw Error('OpenSSL input changed');}
 VERIFY
-gpgv --keyring /usr/share/keyrings/debian-keyring.gpg --keyring /usr/share/keyrings/debian-maintainers.gpg --status-fd 1 "$input/openssl_3.5.9-1~deb13u1.dsc" > "$build/proof/source-signature.status"
+gpgv --keyring /usr/share/keyrings/debian-keyring.gpg --keyring /usr/share/keyrings/debian-maintainers.gpg --status-fd 1 "$input/openssl_3.5.10-1~deb13u1.dsc" > "$build/proof/source-signature.status"
 grep -q '^\[GNUPG:\] VALIDSIG 57892E705233051337F6FDD105641F175712FA5B ' "$build/proof/source-signature.status"
-dpkg-source -x "$input/openssl_3.5.9-1~deb13u1.dsc" "$build/source"
+dpkg-source -x "$input/openssl_3.5.10-1~deb13u1.dsc" "$build/source"
 cd "$build/source"
 dpkg-source --before-build .
 node --input-type=module - "$scripts" "$input" "$build" <<'PATCHES' > "$build/patch-list"
@@ -34,7 +34,7 @@ while read -r cve filename; do
   dpkg-source --before-build .
 done < "$build/patch-list"
 node --input-type=module - <<'CHANGELOG'
-import{readFileSync,writeFileSync}from'node:fs';const p='debian/changelog',old=readFileSync(p,'utf8');if(!old.startsWith('openssl (3.5.9-1~deb13u1)'))throw Error('Unexpected OpenSSL packaging');writeFileSync(p,`openssl (3.5.9-1~deb13u1+vaettir1) trixie; urgency=high
+import{readFileSync,writeFileSync}from'node:fs';const p='debian/changelog',old=readFileSync(p,'utf8');if(!old.startsWith('openssl (3.5.10-1~deb13u1)'))throw Error('Unexpected OpenSSL packaging');writeFileSync(p,`openssl (3.5.10-1~deb13u1+vaettir1) trixie; urgency=high
 
   * Backport the published OpenSSL 3.5 security fixes using pinned
     upstream commits. Retain Debian configuration and the complete test suite.
@@ -49,9 +49,9 @@ for lib in libcrypto.so.3 libssl.so.3; do
 done
 timeout 2400 env DEB_BUILD_OPTIONS=parallel=8 dpkg-buildpackage -B -us -uc > "$build/proof/package-build.log" 2>&1 || { tail -n 70 "$build/proof/package-build.log"; exit 1; }
 for package in openssl libssl3t64 openssl-provider-legacy; do
-  file="$build/${package}_3.5.9-1~deb13u1+vaettir1_amd64.deb"
+  file="$build/${package}_3.5.10-1~deb13u1+vaettir1_amd64.deb"
   test "$(dpkg-deb -f "$file" Package)" = "$package"
-  test "$(dpkg-deb -f "$file" Version)" = '3.5.9-1~deb13u1+vaettir1'
+  test "$(dpkg-deb -f "$file" Version)" = '3.5.10-1~deb13u1+vaettir1'
   dpkg-deb -x "$file" "$build/extracted"
   cp "$file" "$build/packages/"
 done
