@@ -4,10 +4,6 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const VENDOR_POOLS = new Map([
-  ["https://deb.debian.org/debian/pool/main/u/util-linux/", {
-    name: /^util-linux_[a-zA-Z0-9.+-]+\.(?:dsc|orig\.tar\.xz|debian\.tar\.xz)$/,
-    maxBytes: 12000000, timeout: 60000,
-  }],
   [
     "https://deb.debian.org/debian/pool/main/e/expat/",
     {
@@ -112,7 +108,7 @@ if (
     ),
   );
   const component = process.argv[3] ?? "expat";
-  if (!["expat", "llvm", "dash", "zlib", "util-linux"].includes(component))
+  if (!["expat", "llvm", "dash", "zlib"].includes(component))
     throw new Error("Unknown vendor component");
   await mkdir(destination, { recursive: true });
   for (const file of manifest[component].files) {

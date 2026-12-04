@@ -88,26 +88,5 @@
         "maxBytes": 160000
       }
     ]
-  },
-  "util-linux": {
-    "version": "2.42.4-1",
-    "origin": "https://deb.debian.org/debian/pool/main/u/util-linux/",
-    "files": [
-      {
-        "name": "util-linux_2.42.4-1.dsc",
-        "sha256": "23501bc9fe62d130aaebc7d75eb9c3c8d0f7284075d1dae743a2889d15d8b692",
-        "maxBytes": 4719
-      },
-      {
-        "name": "util-linux_2.42.4.orig.tar.xz",
-        "sha256": "fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec",
-        "maxBytes": 10729748
-      },
-      {
-        "name": "util-linux_2.42.4-1.debian.tar.xz",
-        "sha256": "a00f3ceaff58a4e2d1591c620ee5d7c8bcd435fd2cbd86db604d7b6c8e19b8c9",
-        "maxBytes": 102552
-      }
-    ]
   }
 }

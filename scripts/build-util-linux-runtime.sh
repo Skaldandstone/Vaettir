@@ -8,12 +8,19 @@ test ! -e "$build"
 mkdir -p "$build/proof" "$build/packages"
 node --input-type=module - "$input" "$scripts" <<'VERIFY'
 import {readFileSync} from 'node:fs';import{createHash}from'node:crypto';import{join}from'node:path';
-const [input,scripts]=process.argv.slice(2),m=JSON.parse(readFileSync(join(scripts,'runtime-vendor-sources.json')))['util-linux'];
+const [input,scripts]=process.argv.slice(2),m=JSON.parse(readFileSync(join(scripts,'util-linux-runtime-sources.json')));
 if(m.version!=='2.42.4-1'||m.files.length!==3)throw Error('Unexpected util-linux source');
 for(const f of m.files){const b=readFileSync(join(input,f.name));if(b.length!==f.maxBytes||createHash('sha256').update(b).digest('hex')!==f.sha256)throw Error('Changed util-linux source');}
 VERIFY
-gpgv --keyring /usr/share/keyrings/debian-keyring.gpg --keyring /usr/share/keyrings/debian-maintainers.gpg --status-fd 1 "$input/util-linux_2.42.4-1.dsc" > "$build/proof/source-signature.status"
+key="$scripts/util-linux-debian-8069606DEB246B28B2B8F9B4478B634428A36B72.asc"
+printf '%s  %s\n' d65f4c80ade2619cbf8258bfebd5b1b58256c53b8655e50bb1f472433155de17 "$key" | sha256sum --check
+gpg --batch --with-colons --show-keys "$key" > "$build/proof/maintainer-key.txt"
+test "$(awk -F: '$1=="pub"{n++}END{print n}' "$build/proof/maintainer-key.txt")" = 1
+test "$(awk -F: '$1=="fpr"{print $10;exit}' "$build/proof/maintainer-key.txt")" = 8069606DEB246B28B2B8F9B4478B634428A36B72
+gpg --batch --dearmor --output "$build/maintainer.gpg" "$key"
+gpgv --keyring "$build/maintainer.gpg" --status-fd 1 "$input/util-linux_2.42.4-1.dsc" > "$build/proof/source-signature.status"
 grep -q '^\[GNUPG:\] VALIDSIG 8069606DEB246B28B2B8F9B4478B634428A36B72 ' "$build/proof/source-signature.status"
+! grep -Eq 'EXPKEYSIG|KEYEXPIRED|REVKEYSIG|BADSIG' "$build/proof/source-signature.status"
 dpkg-source -x "$input/util-linux_2.42.4-1.dsc" "$build/source"
 cd "$build/source"
 # Backport packaging to the existing Trixie build tools. Source and tests stay intact.

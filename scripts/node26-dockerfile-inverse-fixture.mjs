@@ -1,14 +1,14 @@
 // TEST FIXTURE ONLY. Never use this inverse for runtime or source admission.
-// Restores the exact pre-Node-26 Dockerfiles from this single reviewed pin update.
+// Restores exact pre-Node-26 fixtures from the reviewed current runtime sources.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
 export const NODE26_API_DOCKERFILE_SHA256 =
-  "c39a3cb2a366548d772dd7238597187b7e14cd5f747939cf93a47807d3e9bea8";
+  "6a10c8e5b25c871e091e585fe9eb7e355f4839f91fd8ee083280667f1867e0a3";
 export const PRE_NODE26_API_DOCKERFILE_SHA256 =
   "d15d3ecbecc3ea49f1af7f30805ef56815bac98a73b47a75a71357ea4495d3c0";
 export const NODE26_WEB_DOCKERFILE_SHA256 =
-  "361fa6139a5377da03383005664cec841f6e8a24f73eba823eaf5326aefb66b2";
+  "f45fcd5f07655ca93fef4ebe79375dfe9ed48fef7c5c56398005c14a902edeb0";
 export const PRE_NODE26_WEB_DOCKERFILE_SHA256 =
   "3ef10df06706d0f45e4d0b1946a727b24faa38e27f861c99dc9541932dd9265b";
 
@@ -39,6 +39,10 @@ export function restorePreNode26DockerfileFixture(raw) {
     .replace(/^COPY --from=openssl-security.*\n/gm, "")
     .replace(/^COPY scripts\/check-openssl-runtime\.sh.*\n/gm, "")
     .replace(/^RUN --network=none sh \/app\/scripts\/check-openssl-runtime\.sh (?:packages|installed)\n/gm, "")
+    .replace(/^COPY --from=util-linux-security.*\n/gm, "")
+    .replace(/^COPY scripts\/check-util-linux-runtime\.sh.*\n/gm, "")
+    .replace(/^RUN --network=none sh \/app\/scripts\/check-util-linux-runtime\.sh (?:packages|installed)\n/gm, "")
+    .replace(" /tmp/vaettir-util-linux/*.deb ", " ")
     .replace(/^    && dpkg --path-include=.*--install \/tmp\/vaettir-openssl\/\*\.deb.*\n/gm, "")
     .replace(/^    && rm \/tmp\/vaettir-openssl\/\*\.deb.*\n/gm, "")
     .replace(" /tmp/vaettir-vendor/*.deb /tmp/vaettir-openssl/*.deb ", " /tmp/vaettir-vendor/*.deb ")
