@@ -3,12 +3,12 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
 export function verifyImageLibraryVersions(versions) {
-  assert.equal(versions?.sharp, "0.35.5", "Unexpected Sharp runtime");
-  assert.equal(versions?.vips, "8.18.7", "Unexpected libvips runtime");
+  assert.equal(versions?.sharp, "0.35.6", "Unexpected Sharp runtime");
+  assert.equal(versions?.vips, "8.18.8", "Unexpected libvips runtime");
   assert.equal(versions?.xml2, "2.15.4", "Embedded XML runtime is not patched");
   assert.equal(
     versions?.expat,
-    "2.8.5",
+    "2.11.0",
     "Embedded Expat runtime is not patched",
   );
 }

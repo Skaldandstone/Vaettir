@@ -33,7 +33,7 @@ const retainSharpVersionReceipt = (options) =>
         ...result,
         sha256:
           result.sha256 === syntheticHash
-            ? "4aa73553408c3964071728f4a231a8e86918e39bc49f1fbae75355f7ea933ea9"
+            ? "b0c697d2c03b0da57649e2243be4b2a42c7f35a28c7fc97dfda94b22c26869cc"
             : result.sha256,
       };
     },
@@ -41,21 +41,21 @@ const retainSharpVersionReceipt = (options) =>
 
 const bundle = {
   name: "@img/sharp-libvips-linux-x64",
-  version: "1.3.4",
+  version: "1.3.5",
   exports: {
     "./package": "./package.json",
     "./versions": "./versions.json",
-    "./binary": "./lib/libvips-cpp.so.8.18.7",
+    "./binary": "./lib/libvips-cpp.so.8.18.8",
   },
 };
 const sharp = {
   name: "sharp",
-  version: "0.35.5",
+  version: "0.35.6",
   main: "dist/index.cjs",
   exports: { ".": "./dist/index.cjs" },
 };
 const bytes = Buffer.from(
-  '{\n  "vips": "8.18.7", "xml2": "2.15.4", "expat": "2.8.5", "zlib": "1.3.2"\n}\n',
+  '{\n  "vips": "8.18.8", "xml2": "2.15.4", "expat": "2.11.0", "zlib": "1.3.2"\n}\n',
 );
 async function put(path, data) {
   await mkdir(dirname(path), { recursive: true });
@@ -90,7 +90,7 @@ async function fixture(t) {
     await put(
       resolve(
         base,
-        "node_modules/@img/sharp-libvips-linux-x64/lib/libvips-cpp.so.8.18.7",
+        "node_modules/@img/sharp-libvips-linux-x64/lib/libvips-cpp.so.8.18.8",
       ),
       nativeBytes,
     );
@@ -135,7 +135,7 @@ test("rejects malformed, oversize, missing and incorrect source library identiti
     "{bad",
     "x".repeat(65537),
     "{}",
-    '{"vips":"8.18.7","xml2":"2.15.3","expat":"2.8.5"}',
+    '{"vips":"8.18.8","xml2":"2.15.3","expat":"2.11.0"}',
   ]) {
     await put(f.source, value);
     await assert.rejects(retainSharpVersionReceipt({ root: f.root }));
@@ -247,7 +247,7 @@ test("missing standalone package metadata is retained exactly only after native 
 test("missing or mismatched native library prevents retention of either metadata file", async (t) => {
   const f = await fixture(t);
   const targetPackage = resolve(dirname(f.target), "package.json");
-  const native = resolve(dirname(f.target), "lib/libvips-cpp.so.8.18.7");
+  const native = resolve(dirname(f.target), "lib/libvips-cpp.so.8.18.8");
   await rm(targetPackage);
   await rm(native);
   await assert.rejects(retainSharpVersionReceipt({ root: f.root }));
@@ -276,9 +276,9 @@ test("present package bytes conflict even if logical JSON identity matches", asy
 
 test("real pnpm nested layout and dependency links resolve copied exports inside standalone", async (t) => {
   const f = await fixture(t);
-  const storeSharp = "node_modules/.pnpm/sharp@0.35.5/node_modules/sharp";
+  const storeSharp = "node_modules/.pnpm/sharp@0.35.6/node_modules/sharp";
   const storeBundle =
-    "node_modules/.pnpm/@img+sharp-libvips-linux-x64@1.3.4/node_modules/@img/sharp-libvips-linux-x64";
+    "node_modules/.pnpm/@img+sharp-libvips-linux-x64@1.3.5/node_modules/@img/sharp-libvips-linux-x64";
   const directoryLink = async (target, path) => {
     await mkdir(dirname(path), { recursive: true });
     await symlink(
@@ -331,7 +331,7 @@ async function missingLinkFixture(t) {
   const f = await fixture(t);
   const counterpart = resolve(
     f.standalone,
-    "node_modules/.pnpm/@img+sharp-libvips-linux-x64@1.3.4/node_modules/@img/sharp-libvips-linux-x64",
+    "node_modules/.pnpm/@img+sharp-libvips-linux-x64@1.3.5/node_modules/@img/sharp-libvips-linux-x64",
   );
   // Move both source and counterpart to matching pnpm stores, but deliberately
   // link only the source. The stored target native DSO still exists.
@@ -339,7 +339,7 @@ async function missingLinkFixture(t) {
     const original = resolve(base, "node_modules/@img/sharp-libvips-linux-x64");
     const nested = resolve(
       base,
-      "node_modules/.pnpm/@img+sharp-libvips-linux-x64@1.3.4/node_modules/@img/sharp-libvips-linux-x64",
+      "node_modules/.pnpm/@img+sharp-libvips-linux-x64@1.3.5/node_modules/@img/sharp-libvips-linux-x64",
     );
     await mkdir(dirname(nested), { recursive: true });
     await rename(original, nested);
