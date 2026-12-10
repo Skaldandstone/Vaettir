@@ -30,7 +30,7 @@ if (paths.size) {
   const output = execFileSync("perl", ["-MCPAN::Meta::YAML", "-e", "die $CPAN::Meta::YAML::VERSION unless $CPAN::Meta::YAML::VERSION eq '0.021'; print $INC{'CPAN/Meta/YAML.pm'}"], { timeout: 10000, encoding: "utf8" });
   assert.ok(paths.has(realpathSync(output)), "Perl must resolve a verified installed copy");
   // Adversarial whitespace input is parsed under an external time limit.
-  execFileSync("perl", ["-MCPAN::Meta::YAML", "-e", "my $v=CPAN::Meta::YAML->read_string('---' . chr(10) . (' ' x 1000000) . 'x: y' . chr(10));"], { timeout: 5000 });
+  execFileSync("perl", ["-MCPAN::Meta::YAML", "-e", "my $s='x'.(' ' x 1000000).'z'; my $v=CPAN::Meta::YAML->read_string('---'.chr(10).'key: '.$s.chr(10)); die 'scalar mismatch' unless $v && $v->[0]{key} eq $s;"], { timeout: 5000 });
 } else {
   // Minimal web Perl must not resolve an uninspected parser elsewhere in @INC.
   execFileSync("perl", ["-e", "eval { require CPAN::Meta::YAML }; die 'Unexpected parser' unless index($@, q{Can't locate CPAN/Meta/YAML.pm}) >= 0;"], { timeout: 10000 });

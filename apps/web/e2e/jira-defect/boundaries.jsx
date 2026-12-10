@@ -21,6 +21,7 @@ export const AtlassianQualitySettings=()=> <p>Outgoing quality-sharing panel is 
 function query(key,resolve){return{useQuery(input,options={}){return useQuery({queryKey:[key,input],queryFn:()=>resolve(input),retry:false,...options});}};}
 function mutation(key,resolve){return{useMutation(){return useMutation({mutationKey:[key],mutationFn:resolve});}};}
 export const trpcReact={
+ projectConnections:{list:query(["projectConnections","list"],()=>[]),disconnect:mutation(["projectConnections","disconnect"],reject)},
  atlassianConnections:{
   capabilities:query(["atlassianConnections","capabilities"],()=>({available:false,canConnect:true,organizationId:project.organizationId,clerkActorId:"synthetic-owner"})),
   mine:query(["atlassianConnections","mine"],()=>[]),status:query(["atlassianConnections","status"],reject),

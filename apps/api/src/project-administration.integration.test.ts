@@ -226,7 +226,12 @@ describe.skipIf(!isolated)("project administration isolation", () => {
         permissions: ["READ_CASES"],
       }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
-    const request = { req: { headers: { authorization: `Bearer ${issued.key}` }, log: { warn() {}, info() {} } } } as unknown as Parameters<typeof createContext>[0];
+    const request = {
+      req: {
+        headers: { authorization: `Bearer ${issued.key}` },
+        log: { warn() {}, info() {} },
+      },
+    } as unknown as Parameters<typeof createContext>[0];
     const resolved = await createContext(request);
     expect(resolved.apiKeyProjectId).toBe(project.id);
     const keyCaller = appRouter.createCaller(resolved);
@@ -269,6 +274,52 @@ describe.skipIf(!isolated)("project administration isolation", () => {
         membershipId: owner.user.memberships[0]!.id,
       }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    const secondOwner = await actor("second-owner", "OWNER");
+    const reviewMembers = await prisma.membership.findMany({
+      where: { organizationId: org.id },
+    });
+    const review = (revoked: string[]) => ({
+      organizationId: org.id,
+      period: "synthetic-owner-boundary",
+      decisions: reviewMembers.map((m) => ({
+        membershipId: m.id,
+        decision: (revoked.includes(m.id) ? "REVOKED" : "CONFIRMED") as
+          "REVOKED" | "CONFIRMED",
+      })),
+    });
+    const reviewCount = await prisma.accessReview.count({
+      where: { organizationId: org.id },
+    });
+    await expect(
+      accountAdmin.caller.organization.submitAccessReview(
+        review([secondOwner.user.memberships[0]!.id]),
+      ),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(
+      await prisma.membership.findUnique({
+        where: { id: secondOwner.user.memberships[0]!.id },
+      }),
+    ).not.toBeNull();
+    expect(
+      await prisma.accessReview.count({ where: { organizationId: org.id } }),
+    ).toBe(reviewCount);
+    await expect(
+      owner.caller.organization.submitAccessReview(
+        review([
+          owner.user.memberships[0]!.id,
+          secondOwner.user.memberships[0]!.id,
+        ]),
+      ),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await accountAdmin.caller.organization.submitAccessReview(review([]));
+    await owner.caller.organization.submitAccessReview(
+      review([secondOwner.user.memberships[0]!.id]),
+    );
+    expect(
+      await prisma.membership.findUnique({
+        where: { id: secondOwner.user.memberships[0]!.id },
+      }),
+    ).toBeNull();
     await owner.caller.project.setAdministrator({
       projectId: project.id,
       membershipId: membership.id,
