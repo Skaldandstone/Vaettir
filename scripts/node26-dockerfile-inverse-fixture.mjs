@@ -4,17 +4,17 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 
 export const NODE26_API_DOCKERFILE_SHA256 =
-  "1fd49bf93fac159f943200f19c66ad0995b37cfc5ff7b1af845edfb92299d53e";
+  "f8f9a3258fdeedcc05670c0f271d8001299281d0ceb37fe5c7e5afafac0d5595";
 export const PRE_NODE26_API_DOCKERFILE_SHA256 =
   "d15d3ecbecc3ea49f1af7f30805ef56815bac98a73b47a75a71357ea4495d3c0";
 export const NODE26_WEB_DOCKERFILE_SHA256 =
-  "0a14768bf9f1399ebb239aa4575dac76ddbd67651e4689d427fe49835a4b9c7a";
+  "82b131395639bb232bbd47922384139171033232a4a49229b9155b6a7aba6440";
 export const PRE_NODE26_WEB_DOCKERFILE_SHA256 =
   "3ef10df06706d0f45e4d0b1946a727b24faa38e27f861c99dc9541932dd9265b";
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const node26 =
-  "public.ecr.aws/docker/library/node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389";
+  "public.ecr.aws/docker/library/node:26-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818";
 const node22 =
   "public.ecr.aws/docker/library/node:22-trixie-slim@sha256:b26b04c123d9ff8ab646ceb18b9d75a1173acf64b9a401094b906d27b29338d4";
 

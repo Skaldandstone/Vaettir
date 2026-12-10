@@ -1,5 +1,5 @@
 # Pinned upstream SQLite, preserving NSS and libsqlite3.so.0 consumers.
-FROM public.ecr.aws/docker/library/node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS sqlite-security
+FROM public.ecr.aws/docker/library/node:26-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS sqlite-security
 RUN test "$(dpkg --print-architecture)" = amd64 \
     && apt-get update --error-on=any \
     && apt-get install -y --no-install-recommends openssl ca-certificates perl-base libpcre2-8-0 build-essential binutils python3 tcl8.6-dev libnss3-tools libsqlite3-0=3.46.1-7+deb13u2 \
@@ -15,7 +15,7 @@ RUN --network=none sh /build/scripts/build-sqlite-runtime.sh /build/sqlite-input
 
 # Isolated C/C++ and signed Node proof. This image never receives customer data
 # or provider credentials. The final target contains only reviewed artifacts.
-FROM public.ecr.aws/docker/library/node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS node-brotli-security
+FROM public.ecr.aws/docker/library/node:26-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS node-brotli-security
 # Exact ABI-test baseline remains available outside the rolling APT index.
 ADD --checksum=sha256:0fb79f88db210afbd69282ab9649e525f393ec6950ca34da1a6b359250b8d7db https://snapshot.debian.org/file/e5e9327d88edff7e03a5d9f9ab0c46c1d8c06536 /tmp/vaettir-brotli-baseline.deb
 RUN test "$(dpkg --print-architecture)" = amd64 \
@@ -38,7 +38,7 @@ RUN --network=none sh /build/scripts/build-node-brotli-security.sh /build/inputs
 # Docker Official Image via ECR Public; keep every stage on the same digest.
 # Repair the shipped shell using maintained signed sources, retaining the
 # package's configuration and honest local version. No compiler reaches runtime.
-FROM public.ecr.aws/docker/library/node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS native-build
+FROM public.ecr.aws/docker/library/node:26-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS native-build
 RUN apt-get update --error-on=any \
     && apt-get install -y --no-install-recommends openssl ca-certificates perl-base libpcre2-8-0 build-essential binutils patch autoconf automake libtool debhelper po-debconf gpgv debian-keyring \
     && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' perl-base)" ge '5.40.1-6+deb13u1' \
@@ -54,7 +54,7 @@ RUN node /build/scripts/fetch-runtime-vendor-sources.mjs /build/zlib-sources zli
 
 # Trixie carries the release-blocking Perl fixes; enforce the package floor
 # in every stage. Source/base metadata is not a substitute for final ECR scans.
-FROM public.ecr.aws/docker/library/node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS builder
+FROM public.ecr.aws/docker/library/node:26-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS builder
 # Native Prisma engines are generated while building dependency types, even
 # though the web app does not connect to the database. Install OpenSSL first.
 RUN apt-get update --error-on=any \
@@ -108,7 +108,7 @@ FROM 051722405355.dkr.ecr.us-east-2.amazonaws.com/vaettir-api@sha256:df34284ae44
 
 FROM 051722405355.dkr.ecr.us-east-2.amazonaws.com/vaettir-api@sha256:d378061aed6203c52f7b23c15f5058fdb43ab7e0867b4f1a0b61a6c674b9407b AS util-linux-security
 
-FROM public.ecr.aws/docker/library/node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS runtime
+FROM public.ecr.aws/docker/library/node:26-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS runtime
 LABEL vaettir.next-static-cohorts="1"
 WORKDIR /app
 ENV NODE_ENV=production \
