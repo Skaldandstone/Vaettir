@@ -1,5 +1,6 @@
 "use client";
 
+import { ProjectConnections } from "@/components/ProjectConnections";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { useEffect, useId, useState } from "react";
 import { CompactTabs } from "@/components/ui/CompactTabs";
@@ -39,21 +40,22 @@ export default function ProjectIntegrationsPage() {
       <div className="integration-tabs">
       <CompactTabs id={tabId} label="Integration settings" tabs={["Repositories", "Jira & Confluence", "AI sharing"] as const} selected={tab} onChange={setTab} />
       <section role="tabpanel" id={`${tabId}-panel-Repositories`} aria-labelledby={`${tabId}-tab-Repositories`} hidden={tab !== "Repositories"}>
-      <ProjectRepositories key={projectId} projectId={projectId} canEdit={ready && access.canEdit} />
+      <ProjectRepositories key={projectId} projectId={projectId} canEdit={ready && access.canConfigure} />
       </section>
       <section role="tabpanel" id={`${tabId}-panel-${encodeURIComponent("Jira & Confluence")}`} aria-labelledby={`${tabId}-tab-${encodeURIComponent("Jira & Confluence")}`} hidden={tab !== "Jira & Confluence"}>
       <section className="panel" aria-label="Jira defect tracker connection">
         <h2>Jira tracker <a className="btn-secondary" href="/guide#defects">Help</a></h2>
-        <JiraTrackerConnection projectId={projectId} canEdit={ready && access.canEdit} />
+        <JiraTrackerConnection projectId={projectId} canEdit={ready && access.canConfigure} />
       </section>
       {access.origin && <AtlassianQualitySettings key={`${projectId}:${access.origin.clerkActorId}`} projectId={projectId} organizationId={access.origin.organizationId} canConfigure={ready && access.canConfigure} />}
       </section>
       <section role="tabpanel" id={`${tabId}-panel-${encodeURIComponent("AI sharing")}`} aria-labelledby={`${tabId}-tab-${encodeURIComponent("AI sharing")}`} hidden={tab !== "AI sharing"}>
       {access.origin && <AiDisclosureSettings projectId={projectId} organizationId={access.origin.organizationId} canConfigure={ready && access.canConfigure} />}
       </section>
+      {ready && access.canConfigure && <ProjectConnections key={projectId} projectId={projectId} />}
       {ready && query.data.repoUrl && <section className="panel" aria-label="Legacy primary repository reference">
         <h2>Legacy primary reference</h2>
-        <p><code>{repositoryDisplayName(query.data.repoUrl)}</code>{" · branch "}{query.data.defaultBranch}</p>
+        <p><code>{repositoryDisplayName(query.data.repoUrl)}</code>{" Â· branch "}{query.data.defaultBranch}</p>
         <details><summary>Details</summary><p className="text-muted">Retained legacy metadata, not verified provider access and not a registered multi-repository selection.</p></details>
         <a href={"/projects/" + encodeURIComponent(projectId) + "/reverse-engineer"}>Review legacy source scope</a>
       </section>}

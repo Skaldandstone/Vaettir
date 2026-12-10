@@ -34,6 +34,7 @@ export default function MembersPage() {
   const orgId = orgsQuery.data?.[0]?.id;
   const orgName = orgsQuery.data?.[0]?.name ?? "";
   const canManage = canAdministerOrganization(orgsQuery.data?.[0]);
+  const isAccountOwner = orgsQuery.data?.[0]?.role === "OWNER";
 
   const membersQuery = trpcReact.organization.listMembers.useQuery({ organizationId: orgId! }, { enabled: !!orgId });
   // ADMIN+ only; non-admins just won't see this - same as the original's .catch(() => []).
@@ -89,7 +90,7 @@ export default function MembersPage() {
   function headers(pending: boolean) {
     const current = pending ? inviteSort : sort;
     const update = pending ? setInviteSort : setSort;
-    return <tr>{([ ["email", "User / email"], ["role", "Permission role"], ["seat", "Seat"] ] as const).map(([key,label]) => <th key={key} scope="col" style={cellStyle} aria-sort={current.key === key ? current.desc ? "descending" : "ascending" : "none"}><button className="member-sort" onClick={() => update({key,desc:current.key === key && !current.desc})}>{label} {current.key === key ? current.desc ? "↓" : "↑" : "↕"}</button></th>)}<th scope="col" style={cellStyle}>Actions</th></tr>;
+    return <tr>{([ ["email", "User / email"], ["role", "Permission role"], ["seat", "Seat"] ] as const).map(([key,label]) => <th key={key} scope="col" style={cellStyle} aria-sort={current.key === key ? current.desc ? "descending" : "ascending" : "none"}><button className="member-sort" onClick={() => update({key,desc:current.key === key && !current.desc})}>{label} {current.key === key ? current.desc ? "â†“" : "â†‘" : "â†•"}</button></th>)}<th scope="col" style={cellStyle}>Actions</th></tr>;
   }
 
   useEffect(() => {
@@ -145,7 +146,7 @@ export default function MembersPage() {
   const loading = orgsQuery.isLoading || (!!orgId && (membersQuery.isLoading || seatUsageQuery.isLoading));
   const pageError = orgsQuery.error?.message ?? membersQuery.error?.message ?? seatUsageQuery.error?.message ?? null;
 
-  if (loading) return <p>Loading…</p>;
+  if (loading) return <p>Loadingâ€¦</p>;
   if (pageError) return <p style={{ color: "var(--ember)" }}>{pageError}</p>;
   if (!orgId) return <p>You don't belong to an organization yet.</p>;
 
@@ -186,7 +187,7 @@ export default function MembersPage() {
           </div>
           {seatUsage.nextTierNameForOneMoreFullSeat && (
             <p style={{ color: "var(--ember)", fontSize: 13, marginBottom: 0, marginTop: 8 }}>
-              You're at your full-seat limit — adding one more requires upgrading to {seatUsage.nextTierNameForOneMoreFullSeat}.
+              You're at your full-seat limit â€” adding one more requires upgrading to {seatUsage.nextTierNameForOneMoreFullSeat}.
             </p>
           )}
           {canManage && planTiers.length > 0 && (
@@ -205,7 +206,7 @@ export default function MembersPage() {
                   ))}
                 </select>
               </label>
-              {changePlanMutation.isPending && <span className="text-muted" style={{ fontSize: 12 }}>Saving…</span>}
+              {changePlanMutation.isPending && <span className="text-muted" style={{ fontSize: 12 }}>Savingâ€¦</span>}
             </div>
           )}
           {changePlanMutation.error && (
@@ -215,7 +216,7 @@ export default function MembersPage() {
       )}
 
       <h2>Current members</h2>
-      {canManage && <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:12}}><label><input type="checkbox" disabled={bulkBusy} checked={visibleMembers.length > 0 && visibleMembers.every(m => selectedMembers.includes(m.id))} onChange={e => setSelectedMembers(e.target.checked ? [...new Set([...selectedMembers,...visibleMembers.map(m => m.id)])] : selectedMembers.filter(id => !visibleMembers.some(m => m.id === id)))} /> Select displayed members</label><ActionButton className="btn-secondary" disabled={!selectedMembers.length || bulkBusy} onClick={() => {setBulkResult("");setBulkOpen(true);}} tooltip={<> Edit {selectedMembers.length} selected </>}>Edit selected</ActionButton></div>}
+      {canManage && <div style={{display:"flex",gap:12,alignItems:"center",marginBottom:12}}><label><input type="checkbox" disabled={bulkBusy} checked={visibleMembers.filter(m => m.role !== "OWNER" || isAccountOwner).length > 0 && visibleMembers.filter(m => m.role !== "OWNER" || isAccountOwner).every(m => selectedMembers.includes(m.id))} onChange={e => setSelectedMembers(e.target.checked ? [...new Set([...selectedMembers,...visibleMembers.filter(m => m.role !== "OWNER" || isAccountOwner).map(m => m.id)])] : selectedMembers.filter(id => !visibleMembers.filter(m => m.role !== "OWNER" || isAccountOwner).some(m => m.id === id)))} /> Select displayed members</label><ActionButton className="btn-secondary" disabled={!selectedMembers.length || bulkBusy} onClick={() => {setBulkResult("");setBulkOpen(true);}} tooltip={<> Edit {selectedMembers.length} selected </>}>Edit selected</ActionButton></div>}
       <label>Find a member or invitation<input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Name, email or role" style={{display:"block",margin:"8px 0 16px",width:"min(100%, 420px)"}} /></label>
       {actionError && <p style={{ color: "var(--ember)" }}>{actionError}</p>}
       <div className="member-table-scroll"><table aria-label="Current members" style={{ borderCollapse: "collapse", width: "100%", marginBottom: 24 }}>
@@ -226,15 +227,15 @@ export default function MembersPage() {
           {visibleMembers.length === 0 && <tr><td colSpan={4} style={cellStyle}>No matching members.</td></tr>}
           {visibleMembers.map((m) => (
             <tr key={m.id}>
-              <td style={cellStyle}>{canManage && <input type="checkbox" aria-label={`Select ${m.userEmail}`} disabled={bulkBusy} checked={selectedMembers.includes(m.id)} onChange={e => setSelectedMembers(previous => e.target.checked ? [...previous,m.id] : previous.filter(id => id !== m.id))} />} {m.userName ? `${m.userName} (${m.userEmail})` : m.userEmail}</td>
+              <td style={cellStyle}>{canManage && (m.role !== "OWNER" || isAccountOwner) && <input type="checkbox" aria-label={`Select ${m.userEmail}`} disabled={bulkBusy} checked={selectedMembers.includes(m.id)} onChange={e => setSelectedMembers(previous => e.target.checked ? [...previous,m.id] : previous.filter(id => id !== m.id))} />} {m.userName ? `${m.userName} (${m.userEmail})` : m.userEmail}</td>
               <td style={cellStyle}>
                 {canManage ? (
                 <select
                   value={m.role}
-                  disabled={bulkBusy || updateMemberMutation.isPending}
+                  disabled={bulkBusy || updateMemberMutation.isPending || (m.role === "OWNER" && !isAccountOwner)}
                   onChange={(e) => updateMember(m.id, e.target.value, m.seatType as "FULL" | "READ_ONLY")}
                 >
-                  {EDIT_ROLES.map((r) => (
+                  {EDIT_ROLES.filter(r => r !== "OWNER" || orgsQuery.data?.[0]?.role === "OWNER").map((r) => (
                     <option key={r} value={r}>
                       {roleLabel(r)}
                     </option>
@@ -255,7 +256,7 @@ export default function MembersPage() {
                 ) : m.seatType === "READ_ONLY" ? "Read-only" : "Full"}
               </td>
               <td style={cellStyle}>
-                {canManage && <button
+                {canManage && (m.role !== "OWNER" || isAccountOwner) && <button
                   onClick={() => {
                     setActionError(null);
                     removeMemberMutation.mutate({ membershipId: m.id });
@@ -270,8 +271,8 @@ export default function MembersPage() {
       </table></div>
       <Modal open={bulkOpen && canManage} title="Review member permission changes" onClose={() => setBulkOpen(false)} dismissible={!bulkBusy}>
         <p>Apply the following role and seat to {selectedMembers.length} selected members. Owner protection, seat limits and administrator permissions are checked for every member.</p>
-        <fieldset disabled={bulkBusy}><label>Role<select value={bulkRole} onChange={e => {setBulkRole(e.target.value); if(e.target.value !== "VIEWER") setBulkSeat("FULL");}}>{EDIT_ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}</select></label><label>Seat<select value={bulkSeat} disabled={bulkRole !== "VIEWER"} onChange={e => setBulkSeat(e.target.value as "FULL" | "READ_ONLY")}><option value="FULL">Full</option><option value="READ_ONLY">Read-only</option></select></label><details><summary>Selected members</summary><ul>{members.filter(m => selectedMembers.includes(m.id)).map(m => <li key={m.id}>{m.userEmail}: {roleLabel(m.role)} → {roleLabel(bulkRole)}</li>)}</ul></details><ActionButton className="btn-primary" disabled={!selectedMembers.length} onClick={() => void applyBulkMembers()} tooltip={<> Confirm permission changes </>}> Confirm </ActionButton></fieldset>
-        {bulkBusy && <p role="status">Applying changes…</p>}{bulkResult && <p role="status">{bulkResult}</p>}
+        <fieldset disabled={bulkBusy}><label>Role<select value={bulkRole} onChange={e => {setBulkRole(e.target.value); if(e.target.value !== "VIEWER") setBulkSeat("FULL");}}>{EDIT_ROLES.filter(r => r !== "OWNER" || orgsQuery.data?.[0]?.role === "OWNER").map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}</select></label><label>Seat<select value={bulkSeat} disabled={bulkRole !== "VIEWER"} onChange={e => setBulkSeat(e.target.value as "FULL" | "READ_ONLY")}><option value="FULL">Full</option><option value="READ_ONLY">Read-only</option></select></label><details><summary>Selected members</summary><ul>{members.filter(m => selectedMembers.includes(m.id)).map(m => <li key={m.id}>{m.userEmail}: {roleLabel(m.role)} â†’ {roleLabel(bulkRole)}</li>)}</ul></details><ActionButton className="btn-primary" disabled={!selectedMembers.length} onClick={() => void applyBulkMembers()} tooltip={<> Confirm permission changes </>}> Confirm </ActionButton></fieldset>
+        {bulkBusy && <p role="status">Applying changesâ€¦</p>}{bulkResult && <p role="status">{bulkResult}</p>}
       </Modal>
 
       <Modal open={canManage && inviteOpen} onClose={() => setInviteOpen(false)} title="Invite someone">
@@ -310,7 +311,7 @@ export default function MembersPage() {
               Close
             </button>
             <button className="btn-primary" onClick={submitInvite} disabled={inviteMutation.isPending || !email}>
-              {inviteMutation.isPending ? "Sending…" : "Send invite"}
+              {inviteMutation.isPending ? "Sendingâ€¦" : "Send invite"}
             </button>
           </div>
 
@@ -331,7 +332,7 @@ export default function MembersPage() {
           {invitationsQuery.error && <p role="alert">Could not load invitations: {invitationsQuery.error.message}</p>}
           {revokeMutation.error && <p role="alert">{revokeMutation.error.message}</p>}
           <div className="member-table-scroll"><table aria-label="Pending invitations" style={{borderCollapse:"collapse",width:"100%"}}><thead>{headers(true)}</thead><tbody>
-            {invitationsQuery.isLoading ? <tr><td colSpan={4} style={cellStyle}>Loading invitations…</td></tr> : !invitationsQuery.error && visibleInvitations.length === 0 ? <tr><td colSpan={4} style={cellStyle}>{search ? "No matching invitations." : "No pending invitations."}</td></tr> : null}
+            {invitationsQuery.isLoading ? <tr><td colSpan={4} style={cellStyle}>Loading invitationsâ€¦</td></tr> : !invitationsQuery.error && visibleInvitations.length === 0 ? <tr><td colSpan={4} style={cellStyle}>{search ? "No matching invitations." : "No pending invitations."}</td></tr> : null}
             {visibleInvitations.map(inv => <tr key={inv.id}><td style={cellStyle}>{inv.email}<small style={{display:"block",color:"var(--muted)"}}>{deliveryLabel(inv.emailStatus)}</small></td><td style={cellStyle}>{roleLabel(inv.role)}</td><td style={cellStyle}>{inv.seatType === "READ_ONLY" ? "Read-only" : "Full"}</td><td style={cellStyle}>{["RECEIVED", "FAILED"].includes(inv.emailStatus) && <button className="btn-secondary" disabled={sendPendingMutation.isPending || new Date(inv.expiresAt) <= new Date()} onClick={() => sendPendingMutation.mutate({invitationId:inv.id})}>Send email</button>}<button className="btn-secondary" disabled={revokeMutation.isPending} aria-label={`Revoke invitation for ${inv.email}`} onClick={() => revokeMutation.mutate({invitationId:inv.id})}>Revoke</button></td></tr>)}
           </tbody></table></div>
         </>

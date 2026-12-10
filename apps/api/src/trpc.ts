@@ -1,3 +1,5 @@
+import { authorizeProjectIntegration, isProjectIntegrationManagement } from "./services/projectIntegrationAdministration.js";
+import { hasProjectAdministration, projectKeyAllows } from "./services/projectAdministration.js";
 import { TRPCError, initTRPC } from "@trpc/server";
 import type { CreateFastifyContextOptions } from "@trpc/server/adapters/fastify";
 import { prisma, type OrgRole } from "@vaettir/db";
@@ -17,11 +19,11 @@ function extractBearerToken(authHeader: string | undefined): string | null {
 // protectedProcedure/requireOrgRole/audit-column call treats it identically.
 async function resolveApiKeyUser(rawKey: string) {
   const apiKey = await prisma.apiKey.findUnique({ where: { hashedKey: hashApiKey(rawKey) } });
-  if (!apiKey || apiKey.revokedAt) return null;
+  if (!apiKey || apiKey.revokedAt || apiKey.role === "OWNER" || (!!apiKey.projectId !== rawKey.startsWith("vtp_"))) return null;
   // Best-effort last-used tracking; never let it block or fail the request.
   prisma.apiKey.update({ where: { id: apiKey.id }, data: { lastUsedAt: new Date() } }).catch(() => undefined);
   const user = await prisma.user.findUnique({ where: { id: apiKey.serviceUserId }, include: { memberships: true } });
-  return user ? { user, apiKeyId: apiKey.id } : null;
+  return user ? { user: { ...user, memberships: user.memberships.filter(m => m.organizationId === apiKey.organizationId).map(m => ({ ...m, role: ROLE_RANK[m.role] > ROLE_RANK[apiKey.role] ? apiKey.role : m.role })) }, apiKeyId: apiKey.id, projectId: apiKey.projectId, permissions: apiKey.permissions } : null;
 }
 
 // The staff plane is a SEPARATE identity from tenant users: cross-org support
@@ -49,6 +51,8 @@ export async function createContext({ req }: CreateFastifyContextOptions) {
   // current mapping. API keys deliberately do not acquire human-session proof.
   let authenticatedClerkSubject: string | null = null;
   let authenticatedApiKeyId: string | null = null;
+  let apiKeyProjectId: string | null = null;
+  let apiKeyPermissions: string[] = [];
 
   const user = !token
     ? null
@@ -56,6 +60,8 @@ export async function createContext({ req }: CreateFastifyContextOptions) {
       ? await resolveApiKeyUser(token).then((resolved) => {
           if (!resolved) return null;
           authenticatedApiKeyId = resolved.apiKeyId;
+          apiKeyProjectId = resolved.projectId ?? null;
+          apiKeyPermissions = resolved.permissions ?? [];
           return resolved.user;
         })
       : await (workspaceHost
@@ -81,6 +87,8 @@ export async function createContext({ req }: CreateFastifyContextOptions) {
     workspaceOrganizationId,
     authenticatedClerkSubject,
     authenticatedApiKeyId,
+    apiKeyProjectId,
+    apiKeyPermissions,
     staff: resolveStaff(req.headers),
     securityLogger: req.log as SecurityEventLogger,
     staffAttempt: {
@@ -93,7 +101,9 @@ export async function createContext({ req }: CreateFastifyContextOptions) {
 
 // Existing internal callers/fixtures may omit transport provenance. New
 // human-session-only endpoints must refuse absence; never infer it from user.
-export type Context = Omit<Awaited<ReturnType<typeof createContext>>, "authenticatedClerkSubject" | "authenticatedApiKeyId" | "workspaceOrganizationId"> & {
+export type Context = Omit<Awaited<ReturnType<typeof createContext>>, "authenticatedClerkSubject" | "authenticatedApiKeyId" | "workspaceOrganizationId" | "apiKeyProjectId" | "apiKeyPermissions"> & {
+  apiKeyProjectId?: string | null;
+  apiKeyPermissions?: string[];
   authenticatedClerkSubject?: string | null;
   authenticatedApiKeyId?: string | null;
   workspaceOrganizationId?: string | null;
@@ -114,12 +124,15 @@ export const publicProcedure = t.procedure.use(({ ctx, next }) => {
 // Requires a valid Clerk session; does not by itself check org/project
 // membership -- see requireProjectAccess for that. Every router handling
 // org-scoped data should build on this, not publicProcedure (P1-02).
-export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
+export const protectedProcedure = t.procedure.use(async ({ ctx, next, path, getRawInput }) => {
+  if (ctx.apiKeyProjectId && !projectKeyAllows(ctx.apiKeyPermissions ?? [], path))
+    throw new TRPCError({ code: "FORBIDDEN", message: "This project key does not permit this operation." });
   if (!ctx.user) {
     throw new TRPCError({ code: "UNAUTHORIZED" });
   }
   if (ctx.workspaceOrganizationId && !ctx.user.memberships.some(m => m.organizationId === ctx.workspaceOrganizationId))
     throw new TRPCError({ code: "FORBIDDEN", message: "Not a member of this workspace." });
+  if (isProjectIntegrationManagement(path)) await authorizeProjectIntegration(ctx, path, await getRawInput());
   return next({ ctx: { ...ctx, user: ctx.user } });
 });
 
@@ -156,10 +169,11 @@ const ROLE_RANK: Record<OrgRole, number> = {
  * org-level router (settings, seats, billing) should use.
  */
 export function requireOrgRole(
-  ctx: { user: NonNullable<Context["user"]>; workspaceOrganizationId?: string | null },
+  ctx: { user: NonNullable<Context["user"]>; workspaceOrganizationId?: string | null; apiKeyProjectId?: string | null },
   organizationId: string,
   minRole: OrgRole = "VIEWER",
 ) {
+  if (ctx.apiKeyProjectId) throw new TRPCError({ code: "FORBIDDEN", message: "A project key cannot access account settings." });
   if (ctx.workspaceOrganizationId && ctx.workspaceOrganizationId !== organizationId)
     throw new TRPCError({ code: "FORBIDDEN", message: "This address belongs to a different workspace." });
   const membership = ctx.user.memberships.find((m) => m.organizationId === organizationId);
@@ -189,7 +203,7 @@ export async function requireNotSuspended(db: typeof prisma, organizationId: str
  * every router resolving a project must call this before touching data.
  */
 export async function requireProjectAccess(
-  ctx: { prisma: typeof prisma; user: NonNullable<Context["user"]>; workspaceOrganizationId?: string | null },
+  ctx: { prisma: typeof prisma; user: NonNullable<Context["user"]>; workspaceOrganizationId?: string | null; apiKeyProjectId?: string | null },
   projectId: string,
   minRole: OrgRole = "VIEWER",
 ) {
@@ -201,9 +215,14 @@ export async function requireProjectAccess(
     throw new TRPCError({ code: "NOT_FOUND", message: "Project not found" });
   }
 
-  const membership = requireOrgRole(ctx, project.organizationId, minRole);
+  if (ctx.apiKeyProjectId && ctx.apiKeyProjectId !== projectId)
+    throw new TRPCError({ code: "FORBIDDEN", message: "This key belongs to another project." });
+  const membership = requireOrgRole({ ...ctx, apiKeyProjectId: null }, project.organizationId);
+  let effectiveRole = membership.role;
+  if (minRole === "ADMIN" && membership.role === "EDITOR" && await hasProjectAdministration(ctx.prisma, projectId, membership)) effectiveRole = "ADMIN";
+  if (ROLE_RANK[effectiveRole] < ROLE_RANK[minRole]) throw new TRPCError({ code: "FORBIDDEN", message: "Project access required." });
   await requireNotSuspended(ctx.prisma, project.organizationId);
-  return { project, membership };
+  return { project, membership: { ...membership, role: effectiveRole } };
 }
 
 // P13-01: owner/staff auth gate. Deliberately independent of any Membership --

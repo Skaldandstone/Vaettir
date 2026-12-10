@@ -25,7 +25,7 @@ function receipt(body = input) {
 function fixture(options: { key?: string; revision?: number; org?: string; prior?: unknown; reserved?: string; changed?: number } = {}) {
   const calls: string[] = [];
   const tx = {
-    project: { findUniqueOrThrow: vi.fn().mockResolvedValue({ organizationId: options.org ?? "org" }) },
+    project: { findUnique: vi.fn().mockResolvedValue({ organizationId: options.org ?? "org" }), findUniqueOrThrow: vi.fn().mockResolvedValue({ organizationId: options.org ?? "org" }) },
     $queryRaw: vi.fn(async (sql: { strings?: string[] } | TemplateStringsArray) => {
       const text = Array.isArray(sql) ? sql.join("?") : (sql as { strings: string[] }).strings.join("?");
       calls.push(text);
@@ -39,6 +39,7 @@ function fixture(options: { key?: string; revision?: number; org?: string; prior
       calls.push(sql.join("?"));
       return sql.join("").startsWith('UPDATE "Project"') ? options.changed ?? 1 : 1;
     }),
+    membership: { findUnique: vi.fn().mockResolvedValue({ id: "synthetic-owner-member", role: "OWNER", seatType: "FULL" }) },
     auditLog: { create: vi.fn().mockResolvedValue({}) },
   };
   const db = { $transaction: vi.fn(async (callback: (tx: unknown) => unknown) => callback(tx)) } as unknown as PrismaClient;

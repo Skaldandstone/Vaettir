@@ -12,7 +12,6 @@ import { EmptyState, Icon, PageHeading } from "../../components/ui/Workspace";
 import { IconButton } from "../../components/ui/IconButton";
 import {
   canAdministerOrganization,
-  canEditProject,
 } from "../../lib/membership";
 import { RecoveryMessage } from "../../components/RecoveryMessage";
 import { CreationWizard, WizardChoices } from "../../components/CreationWizard";
@@ -92,7 +91,7 @@ export default function ProjectsPage() {
   const orgId = orgsQuery.data?.[0]?.id;
   const orgName = orgsQuery.data?.[0]?.name ?? "";
   const membership = orgsQuery.data?.[0];
-  const canEdit = canEditProject(membership);
+  const canEdit = canAdministerOrganization(membership);
   const canDelete = canAdministerOrganization(membership);
 
   const projectsQuery = trpcReact.project.list.useQuery(

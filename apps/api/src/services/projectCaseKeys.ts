@@ -1,3 +1,4 @@
+import { assertProjectAdministrator, hasProjectAdministration } from "./projectAdministration.js";
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@vaettir/db";
 import { TRPCError } from "@trpc/server";
@@ -71,7 +72,7 @@ export async function readProjectCaseIdentity(db: PrismaClient, userId: string, 
     const member = await tx.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: scope.organizationId, userId } } });
     return { projectId, organizationId: scope.organizationId, actorId: userId, actorClerkUserId: scope.actorClerkUserId,
       caseKey: row.caseKey, revision: row.caseKeyRevision, allocatedCount: row.nextCaseNumber, keyLocked: false as const,
-      canEdit: member.seatType === "FULL" && ["OWNER", "ADMIN", "EDITOR"].includes(member.role) };
+      canEdit: await hasProjectAdministration(tx, projectId, member) };
   });
 }
 export async function saveProjectCaseKey(db: PrismaClient, userId: string, raw: z.input<typeof projectCaseKeySave>, authorized: CaseFieldReadAuthorization) {
@@ -88,6 +89,7 @@ export async function saveProjectCaseKey(db: PrismaClient, userId: string, raw: 
       await tx.$queryRaw`SELECT id FROM "Membership" WHERE "organizationId"=${original.organizationId} AND "userId"=${userId} FOR SHARE`;
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${'vaettir-case-key:' + original.organizationId}))::text`;
       await lockCaseFieldProject(tx, userId, input.projectId);
+      await assertProjectAdministrator(tx, input.projectId, original.organizationId, userId);
       const actor = await lockCurrentCaseFieldActor(tx, userId, authorized);
       const [row] = await tx.$queryRaw<KeyRow[]>`SELECT "caseKey","caseKeyRevision","nextCaseNumber","organizationId" FROM "Project" WHERE id=${input.projectId}`;
       if (!row || row.organizationId !== input.originalOrganizationId || actor !== input.expectedClerkActorId || userId !== input.expectedNativeActorId) throw new TRPCError({ code: "FORBIDDEN", message: "Current original project and account access is required." });

@@ -71,7 +71,7 @@ function documentFile(name, contents) {
 }
 test("role labels are human readable without changing stored enum values", () => {
   assert.equal(roleLabel("COMPLIANCE_AUDITOR"), "Compliance auditor");
-  assert.equal(roleLabel("ADMIN"), "Admin");
+  assert.equal(roleLabel("ADMIN"), "Account admin");
   assert.equal(roleLabel("FUTURE_ROLE"), "future role");
 });
 test("document file accepts UTF-8 Markdown/text/README without executing markup", async () => {

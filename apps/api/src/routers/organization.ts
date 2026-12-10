@@ -914,6 +914,11 @@ export const organizationRouter = router({
             where: { id: input.membershipId },
             include: { organization: { include: { planTier: true } } },
           });
+          if (membership.role === "OWNER" || input.role === "OWNER") {
+            if (ctx.authenticatedApiKeyId) throw new TRPCError({ code: "FORBIDDEN", message: "Sign in as an Owner to change ownership." });
+            const actor = await tx.membership.findUnique({ where: { organizationId_userId: { organizationId: target.organizationId, userId: ctx.user.id } } });
+            if (actor?.role !== "OWNER") throw new TRPCError({ code: "FORBIDDEN", message: "Only an Owner can change ownership." });
+          }
           if (input.seatType === "READ_ONLY" && input.role !== "VIEWER") {
             throw new TRPCError({
               code: "BAD_REQUEST",
@@ -954,6 +959,7 @@ export const organizationRouter = router({
             }
           }
 
+          if (membership.role !== input.role || input.seatType !== "FULL") await tx.projectAdministrator.deleteMany({ where: { membershipId: input.membershipId } });
           return tx.membership.update({
             where: { id: input.membershipId },
             data: { role: input.role, seatType: input.seatType },
@@ -976,23 +982,19 @@ export const organizationRouter = router({
       });
       requireOrgRole(ctx, membership.organizationId, "ADMIN");
 
-      if (membership.role === "OWNER") {
-        const otherOwners = await ctx.prisma.membership.count({
-          where: {
-            organizationId: membership.organizationId,
-            role: "OWNER",
-            id: { not: membership.id },
-          },
-        });
-        if (otherOwners === 0) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "An organization must have at least one Owner",
-          });
+      await ctx.prisma.$transaction(async tx => {
+        await lockActiveOrganization(tx, membership.organizationId);
+        await requireTransactionAdmin(tx, membership.organizationId, ctx.user.id);
+        const target = await tx.membership.findUniqueOrThrow({ where: { id: input.membershipId } });
+        if (target.role === "OWNER") {
+          if (ctx.authenticatedApiKeyId) throw new TRPCError({ code: "FORBIDDEN", message: "Sign in as an Owner to change ownership." });
+          const actor = await tx.membership.findUnique({ where: { organizationId_userId: { organizationId: membership.organizationId, userId: ctx.user.id } } });
+          if (actor?.role !== "OWNER") throw new TRPCError({ code: "FORBIDDEN", message: "Only an Owner can remove another Owner." });
+          if (await tx.membership.count({ where: { organizationId: membership.organizationId, role: "OWNER", id: { not: target.id } } }) === 0)
+            throw new TRPCError({ code: "BAD_REQUEST", message: "An organization must have at least one Owner" });
         }
-      }
-
-      await ctx.prisma.membership.delete({ where: { id: input.membershipId } });
+        await tx.membership.delete({ where: { id: input.membershipId } });
+      });
       void syncBillingSeatQuantity(ctx.prisma, membership.organizationId).catch(
         () => undefined,
       );
@@ -1496,7 +1498,7 @@ export const organizationRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      requireOrgRole(ctx, input.organizationId);
+      requireOrgRole(ctx, input.organizationId, "ADMIN");
       const organization = await ctx.prisma.organization.findUniqueOrThrow({
         where: { id: input.organizationId },
         select: {

@@ -1,6 +1,13 @@
 import Link from "next/link";
 
 const topics = [
+  { id: "permissions", label: "Permissions", title: "Account and project access", steps: [
+    "Account admins manage billing, account members, shared provider configuration and account-wide API keys. Only Owners can appoint or remove Owners.",
+    "In Project settings, assign project admin access to an existing full-seat Editor. It applies only to that project and does not change their account role.",
+    "Project admins manage project configuration, project connections and project API keys. Choose the key permissions you need; project keys cannot access another project or account settings.",
+    "Disconnect removes Vaettir access only for that project. Revoke the app or token in your provider separately if needed. Reconnecting uses your own provider sign-in; it never impersonates the original connector owner.",
+    "To rotate a key, create its replacement, update your integration, then revoke the old key. Provider consent and review before applying AI suggestions remain required.",
+  ] },
   {
     id: "agent", label: "Agent", title: "Review agent suggestions", steps: [
       "Choose the source or cases you want analyzed, then approve the AI analysis.",

@@ -1,3 +1,4 @@
+import { hasProjectAdministration, lockProjectAdministrator } from "../services/projectAdministration.js";
 import { z } from "@vaettir/core/dist/validation.js";
 import { TRPCError } from "@trpc/server";
 import { Prisma } from "@vaettir/db";
@@ -69,6 +70,27 @@ function caseKeyActor(ctx: { authenticatedClerkSubject?: string | null }) {
 }
 
 export const projectRouter = router({
+  administrators: protectedProcedure.input(z.object({ projectId: z.string() })).query(async ({ ctx, input }) => {
+    const { project } = await requireProjectAccess(ctx, input.projectId, "ADMIN");
+    return ctx.prisma.$transaction(async tx => {
+      await lockProjectAdministrator(tx, project.id, project.organizationId, ctx.user.id);
+      const members = await tx.membership.findMany({ where: { organizationId: project.organizationId }, include: { user: { select: { name: true, email: true, apiKeyIdentity: { select: { id: true } } } }, projectAdministrators: { where: { projectId: project.id } } }, orderBy: { createdAt: "asc" } });
+      return members.filter(m => !m.user.apiKeyIdentity).map(m => ({ id: m.id, name: m.user.name ?? m.user.email, role: m.role, seatType: m.seatType, projectAdmin: m.projectAdministrators.length > 0 }));
+    });
+  }),
+  setAdministrator: protectedProcedure.input(z.object({ projectId: z.string(), membershipId: z.string(), enabled: z.boolean() }).strict()).mutation(async ({ ctx, input }) => {
+    const { project } = await requireProjectAccess(ctx, input.projectId, "ADMIN");
+    if (!ctx.authenticatedClerkSubject || ctx.authenticatedApiKeyId) throw new TRPCError({ code: "FORBIDDEN" });
+    return ctx.prisma.$transaction(async tx => {
+      await lockProjectAdministrator(tx, project.id, project.organizationId, ctx.user.id);
+      const target = await tx.membership.findFirst({ where: { id: input.membershipId, organizationId: project.organizationId }, include: { user: { select: { apiKeyIdentity: { select: { id: true } } } } } });
+      if (!target || target.user.apiKeyIdentity || target.role !== "EDITOR" || target.seatType !== "FULL") throw new TRPCError({ code: "BAD_REQUEST", message: "Choose a full-seat Editor in this account." });
+      if (input.enabled) await tx.projectAdministrator.upsert({ where: { projectId_membershipId: { projectId: project.id, membershipId: target.id } }, create: { projectId: project.id, organizationId: project.organizationId, membershipId: target.id, grantedById: ctx.user.id }, update: {} });
+      else await tx.projectAdministrator.deleteMany({ where: { projectId: project.id, membershipId: target.id } });
+      await tx.auditLog.create({ data: { organizationId: project.organizationId, projectId: project.id, actorId: ctx.user.id, summary: input.enabled ? "Assigned project admin" : "Removed project admin", action: input.enabled ? "CREATE" : "DELETE", entityType: "ProjectAdministrator", entityId: target.id, metadata: { enabled: input.enabled } } });
+      return { saved: true };
+    });
+  }),
   caseIdentity: protectedProcedure
     .input(z.object({ projectId: z.string(), expectedClerkActorId: z.string().min(1).max(200).optional() }).strict())
     .query(async ({ ctx, input }) => {
@@ -83,6 +105,7 @@ export const projectRouter = router({
     .mutation(async ({ ctx, input }) => {
       // No fallback from the old bare-key writer: original UUID/revision/org/
       // independently authenticated actor pins are mandatory, including recovery.
+      await requireProjectAccess(ctx, input.projectId, "ADMIN");
       return saveProjectCaseKey(ctx.prisma, ctx.user.id, input, caseKeyActor(ctx));
     }),
   experience: protectedProcedure
@@ -260,11 +283,8 @@ export const projectRouter = router({
     )
     .output(z.object({ id: z.string(), name: z.string(), slug: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      const membership = requireOrgRole(ctx, input.organizationId, "EDITOR");
-      if (
-        input.qualityProfile.experience !== undefined &&
-        membership.seatType !== "FULL"
-      )
+      const membership = requireOrgRole(ctx, input.organizationId, "ADMIN");
+      if (membership.seatType !== "FULL")
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "A full editor seat is required.",
@@ -310,6 +330,7 @@ export const projectRouter = router({
         pagerdutyServiceId: z.string().nullable(),
         datadogProjectTag: z.string().nullable(),
         qualityProfile: qualityProfileSchema,
+        canAdmin: z.boolean(),
       }),
     )
     .query(async ({ ctx, input }) => {
@@ -322,8 +343,10 @@ export const projectRouter = router({
           message: "Project not found",
         });
       requireOrgRole(ctx, project.organizationId);
+      const member = await ctx.prisma.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: project.organizationId, userId: ctx.user.id } } });
       return {
         ...project,
+        canAdmin: await hasProjectAdministration(ctx.prisma, project.id, member),
         qualityProfile: qualityProfileSchema.parse(project.qualityProfile),
       };
     }),
@@ -357,7 +380,8 @@ export const projectRouter = router({
           code: "NOT_FOUND",
           message: "Project not found",
         });
-      requireOrgRole(ctx, existing.organizationId, "EDITOR");
+      const { membership } = await requireProjectAccess(ctx, input.id, "ADMIN");
+      if (membership.seatType !== "FULL") throw new TRPCError({ code: "FORBIDDEN", message: "A full project admin seat is required." });
       try {
         if (input.qualityProfile !== undefined) {
           const qualityProfile = {

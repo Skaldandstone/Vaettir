@@ -1,3 +1,4 @@
+import { assertProjectAdministrator, hasProjectAdministration } from "../services/projectAdministration.js";
 import { z } from "@vaettir/core/dist/validation.js";
 import {randomUUID} from "node:crypto";
 import {TRPCError} from "@trpc/server";
@@ -30,6 +31,7 @@ async function liveProject(tx:Prisma.TransactionClient,organizationId:string,act
   const orgs=await tx.$queryRaw<Array<{suspendedAt:Date|null}>>`SELECT "suspendedAt" FROM "Organization" WHERE id=${organizationId} FOR UPDATE`;
   await tx.$queryRaw`SELECT id FROM "Membership" WHERE "organizationId"=${organizationId} AND "userId"=${actorId} FOR UPDATE`;
   const member=await tx.membership.findUnique({where:{organizationId_userId:{organizationId,userId:actorId}}});
+  await assertProjectAdministrator(tx,projectId,organizationId,actorId);
   if(!orgs[0]||orgs[0].suspendedAt||!member||member.seatType!=="FULL"||!["OWNER","ADMIN","EDITOR"].includes(member.role))throw new TRPCError({code:"FORBIDDEN",message:"Workspace access changed. Refresh before connecting."});
   const projects=await tx.$queryRaw<Array<{organizationId:string}>>`SELECT "organizationId" FROM "Project" WHERE id=${projectId} FOR UPDATE`;
   if(projects[0]?.organizationId!==organizationId)throw new TRPCError({code:"NOT_FOUND"});
@@ -53,7 +55,7 @@ const clear={encryptedToken:Prisma.DbNull,encryptedVerifier:Prisma.DbNull,encryp
 export const driveConnectionsRouter=router({
   capabilities:protectedProcedure.input(projectInput).query(async({ctx,input})=>{
     const {membership}=await requireProjectAccess(ctx,input.projectId);
-    return {credentialStorageReady:storageReady(),oauthAvailable:driveOAuthConfigured(),canConnect:membership.seatType==="FULL"&&["OWNER","ADMIN","EDITOR"].includes(membership.role),contentReadAvailable:false};
+    return {credentialStorageReady:storageReady(),oauthAvailable:driveOAuthConfigured(),canConnect:await hasProjectAdministration(ctx.prisma,input.projectId,membership),contentReadAvailable:false};
   }),
   mine:protectedProcedure.input(projectInput).query(async({ctx,input})=>{
     const {project}=await editor(ctx,input.projectId);

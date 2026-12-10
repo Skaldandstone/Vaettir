@@ -1,4 +1,4 @@
-// Quality Intelligence Platform — core data model.
+// Quality Intelligence Platform â€” core data model.
 //
 // Design principle: test PLAN TYPES and COMPLIANCE FRAMEWORKS are data, not
 // hardcoded enums. New plan shapes (a new compliance form, a new testing
@@ -255,6 +255,8 @@ model WebhookDelivery {
 }
 
 model Project {
+  administrators ProjectAdministrator[]
+  apiKeys ApiKey[]
   atlassianOAuthConnections AtlassianOAuthConnection[]
   aiDisclosurePolicy AiDisclosurePolicy?
   driveSourceConnections       DriveSourceConnection[]
@@ -1247,6 +1249,7 @@ enum SeatType {
 }
 
 model Membership {
+  projectAdministrators ProjectAdministrator[]
   id             String       @id @default(cuid())
   organizationId String
   // Deleting an org takes its memberships with it (they have no meaning
@@ -1264,6 +1267,7 @@ model Membership {
   seatType       SeatType     @default(FULL)
   createdAt      DateTime     @default(now())
 
+  @@unique([id, organizationId])
   @@unique([organizationId, userId])
   @@index([organizationId, seatType])
 }
@@ -1316,6 +1320,9 @@ enum InvitationStatus {
 // to `serviceUser` and proceeds through the ordinary Clerk-session code
 // path from there, so every authz/audit-column rule applies unchanged.
 model ApiKey {
+  projectId String?
+  project Project? @relation(fields: [projectId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  permissions String[] @default([])
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -3493,4 +3500,17 @@ model ComplianceReviewDraft {
   applyHash String?
   createdAt DateTime @default(now())
   @@index([projectId, actorId, createdAt])
+}
+
+// Additional project privileges; account membership and seat remain authoritative.
+model ProjectAdministrator {
+  projectId String
+  organizationId String
+  membershipId String
+  project Project @relation(fields: [projectId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  membership Membership @relation(fields: [membershipId, organizationId], references: [id, organizationId], onDelete: Cascade)
+  grantedById String
+  createdAt DateTime @default(now())
+  @@id([projectId, membershipId])
+  @@index([membershipId])
 }

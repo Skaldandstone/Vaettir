@@ -14,7 +14,7 @@ export function isReadOnlySeat(seatType: string | undefined): boolean {
 type Membership = { role: string; seatType: string } | null | undefined;
 
 export function roleLabel(role: string): string {
-  const labels: Record<string, string> = { OWNER: "Owner", ADMIN: "Admin", EDITOR: "Editor", VIEWER: "Viewer", COMPLIANCE_AUDITOR: "Compliance auditor" };
+  const labels: Record<string, string> = { OWNER: "Account owner", ADMIN: "Account admin", EDITOR: "Editor", VIEWER: "Viewer", COMPLIANCE_AUDITOR: "Compliance auditor" };
   return labels[role] ?? role.replaceAll("_", " ").toLowerCase();
 }
 
