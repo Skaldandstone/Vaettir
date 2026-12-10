@@ -14,6 +14,7 @@ function fixture({ found = true, role = "OWNER", member = true } = {}) {
     code: "P2025", clientVersion: "test",
   });
   const db = {
+    organization: { findUnique: vi.fn().mockResolvedValue({ suspendedAt: null }) },
     project: {
       findUnique: vi.fn().mockResolvedValue(found ? project : null),
       findUniqueOrThrow: found ? vi.fn().mockResolvedValue(project) : vi.fn().mockRejectedValue(missing),

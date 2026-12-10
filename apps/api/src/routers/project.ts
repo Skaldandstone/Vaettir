@@ -342,8 +342,7 @@ export const projectRouter = router({
           code: "NOT_FOUND",
           message: "Project not found",
         });
-      requireOrgRole(ctx, project.organizationId);
-      const member = await ctx.prisma.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: project.organizationId, userId: ctx.user.id } } });
+      const member = requireOrgRole(ctx, project.organizationId);
       return {
         ...project,
         canAdmin: await hasProjectAdministration(ctx.prisma, project.id, member),

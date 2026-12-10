@@ -48,7 +48,7 @@ async function access(ctx: Actor, value: z.infer<typeof forgeProjectConnectionIn
 export async function forgeConnectionOptions(ctx: Actor, value: z.infer<typeof forgeConnectionOptionsInput>) {
   const user = await human(ctx, value.expectedClerkActorId), pending = request(value.requestToken);
   const accountIds = user.memberships.filter(m => ["OWNER", "ADMIN"].includes(m.role) && m.seatType === "FULL").map(m => m.organizationId);
-  const assigned = await ctx.prisma.projectAdministrator.findMany({ where: { membership: { userId: user.id, role: "EDITOR", seatType: "FULL" } }, select: { projectId: true, organizationId: true } });
+  const assigned = await ctx.prisma.projectAdministrator.findMany({ where: { membership: { userId: user.id, role: "EDITOR", seatType: "FULL", organizationId: { in: user.memberships.map(m => m.organizationId) } } }, select: { projectId: true, organizationId: true } });
   const ids = [...new Set([...accountIds, ...assigned.map(p => p.organizationId)])];
   if (value.organizationId && !ids.includes(value.organizationId)) throw new TRPCError({ code: "FORBIDDEN" });
   const organizations = await ctx.prisma.organization.findMany({ where: { id: { in: ids }, suspendedAt: null }, select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] });
