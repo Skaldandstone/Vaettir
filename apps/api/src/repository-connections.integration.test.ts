@@ -39,6 +39,7 @@ describe.skipIf(!isolated)("repository authorization and reviewed selection", ()
   let ownerId: string;
   let owner: ReturnType<typeof repositoryConnectionsRouter.createCaller>;
   let editor: typeof owner;
+  let editorMembershipId: string;
   let viewer: typeof owner;
   let readOnlyAdmin: typeof owner;
   let outsider: typeof owner;
@@ -75,7 +76,7 @@ describe.skipIf(!isolated)("repository authorization and reviewed selection", ()
     organizationId = org.id;
     projectId = (await prisma.project.create({ data: { organizationId, name: key, slug: key } })).id;
     const own = await actor("OWNER"); owner = own.caller; ownerId = own.user.id;
-    editor = (await actor("EDITOR")).caller;
+    const editorActor = await actor("EDITOR"); editor = editorActor.caller; editorMembershipId = editorActor.user.memberships[0]!.id;
     viewer = (await actor("VIEWER")).caller;
     readOnlyAdmin = (await actor("ADMIN", "READ_ONLY")).caller;
     outsider = (await actor()).caller;
@@ -101,11 +102,11 @@ describe.skipIf(!isolated)("repository authorization and reviewed selection", ()
   });
   it("reports connection authority separately from application administration and storage readiness",async()=>{
     expect(await owner.configurations({projectId})).toMatchObject({canConnect:true,canConfigure:true});
-    expect(await editor.configurations({projectId})).toMatchObject({canConnect:true,canConfigure:false});
+    expect(await editor.configurations({projectId})).toMatchObject({canConnect:false,canConfigure:false});
     expect(await viewer.configurations({projectId})).toMatchObject({canConnect:false,canConfigure:false});
     expect(await readOnlyAdmin.configurations({projectId})).toMatchObject({canConnect:false,canConfigure:false});
     vi.stubEnv("PRODUCTION_SIGNAL_ENCRYPTION_KEY","");
-    expect(await editor.configurations({projectId})).toMatchObject({canConnect:true,credentialStorageReady:false});
+    expect(await editor.configurations({projectId})).toMatchObject({canConnect:false,credentialStorageReady:false});
     await expect(outsider.configurations({projectId})).rejects.toMatchObject({code:"FORBIDDEN"});
     expect(verifyBitbucketAuthorization).not.toHaveBeenCalled();
     expect(verifyGitlabAuthorization).not.toHaveBeenCalled();
@@ -677,11 +678,12 @@ describe.skipIf(!isolated)("repository authorization and reviewed selection", ()
     const firstList = await owner.list({ id: first.id });
     await owner.connectSelected({ id: first.id, repositoryIds: ["101"], catalogVersion: firstList.catalogVersion, approved: true });
     const original = await prisma.projectRepository.findFirstOrThrow({ where: { projectId } });
+    await prisma.projectAdministrator.create({data:{projectId,organizationId,membershipId:editorMembershipId,grantedById:ownerId}});
     const second = await editor.begin({ projectId, configurationId, approveMetadataAccess: true });
     await editor.finish({ state: new URL(second.url).searchParams.get("state")!, code: "synthetic-editor-code" });
     const secondList = await editor.list({ id: second.id });
     await expect(editor.connectSelected({ id: second.id, repositoryIds: ["101"], catalogVersion: secondList.catalogVersion, approved: true })).rejects.toMatchObject({ code: "CONFLICT" });
     expect(await prisma.projectRepository.findUniqueOrThrow({ where: { id: original.id } })).toEqual(original);
-    await expect(editor.disconnect({ id: first.id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(editor.disconnect({ id: first.id })).resolves.toEqual({ disconnected: true });
   });
 });

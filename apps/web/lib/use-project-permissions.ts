@@ -14,7 +14,7 @@ export function useProjectPermissions(projectId: string) {
     retryAccess: () => { void projectQuery.refetch(); void orgsQuery.refetch(); },
     canEdit: loaded && canEditProject(member),
     canSignOff: loaded && canSignOffCompliance(member),
-    canAdmin: loaded && canAdministerOrganization(member),
+    canAdmin: loaded && (canAdministerOrganization(member) || projectQuery.data?.canAdmin === true),
     loaded,
     organizationId: loaded ? projectQuery.data?.organizationId : undefined,
   };

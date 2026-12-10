@@ -1,3 +1,4 @@
+import { assertProjectAdministrator, hasProjectAdministration } from "../services/projectAdministration.js";
 import { z } from "@vaettir/core/dist/validation.js";
 import { TRPCError } from "@trpc/server";
 import { Prisma } from "@vaettir/db";
@@ -42,10 +43,11 @@ function callbackReady(){try{repositoryOAuthRedirect();repositoryOAuthRedirect(p
 function encryptionReady(){return credentialStorageReady() && callbackReady();}
 function redirectUri(provider:"gitlab"|"github"="gitlab"){try{return repositoryOAuthRedirect(process.env,provider);}catch{return null;}}
 // Same organization lock used by membership/seat changes. Never keep it across provider I/O.
-async function liveEditor(tx:Prisma.TransactionClient,organizationId:string,userId:string,admin=false){
+async function liveEditor(tx:Prisma.TransactionClient,organizationId:string,userId:string,admin=false,projectId?:string){
   const rows=await tx.$queryRaw<Array<{suspendedAt:Date|null}>>`SELECT "suspendedAt" FROM "Organization" WHERE "id"=${organizationId} FOR UPDATE`;
   await tx.$queryRaw`SELECT id FROM "Membership" WHERE "organizationId"=${organizationId} AND "userId"=${userId} FOR UPDATE`;
   const member=await tx.membership.findUnique({where:{organizationId_userId:{organizationId,userId}}});
+  if (projectId) { if (!rows[0] || rows[0].suspendedAt) throw new TRPCError({code:"FORBIDDEN"}); await assertProjectAdministrator(tx,projectId,organizationId,userId); return; }
   if(!rows[0] || rows[0].suspendedAt || !member || member.seatType!=="FULL" || !(admin?["OWNER","ADMIN"]:["OWNER","ADMIN","EDITOR"]).includes(member.role))throw new TRPCError({code:"FORBIDDEN",message:"Your workspace permissions changed. Refresh and try again."});
 }
 /** New GitLab token writes use the existing project/actor lock order. The
@@ -54,6 +56,7 @@ async function liveEditor(tx:Prisma.TransactionClient,organizationId:string,user
 async function liveGitlabTokenEditor(tx:Prisma.TransactionClient,userId:string,projectId:string,organizationId:string,clerkActorId:string){
   await lockCaseFieldProject(tx,userId,projectId);
   await lockCurrentCaseFieldActor(tx,userId,{clerkActorId});
+  await assertProjectAdministrator(tx,projectId,organizationId,userId);
   const current=await tx.project.findUniqueOrThrow({where:{id:projectId},select:{organizationId:true}});
   if(current.organizationId!==organizationId)throw new TRPCError({code:"FORBIDDEN",message:"Restore the original workspace before verifying GitLab access. No credential was saved."});
 }
@@ -63,6 +66,7 @@ async function liveRepositoryAppEditor(tx:Prisma.TransactionClient,ctx:Context,r
     throw new TRPCError({code:"FORBIDDEN",message:"Restore the original signed-in actor before using this repository connection."});
   await lockCaseFieldProject(tx,user.id,row.projectId);
   await lockCurrentCaseFieldActor(tx,user.id,{clerkActorId:ctx.authenticatedClerkSubject});
+  await assertProjectAdministrator(tx,row.projectId,row.organizationId,user.id);
   const current=await tx.project.findUniqueOrThrow({where:{id:row.projectId},select:{organizationId:true}});
   if(current.organizationId!==row.organizationId)throw new TRPCError({code:"FORBIDDEN",message:"The project workspace changed. No repository access was admitted."});
 }
@@ -99,8 +103,8 @@ async function disconnectableConnection(ctx:Context,id:string){
   if(!row)throw new TRPCError({code:"NOT_FOUND"});
   if(row.actorId===ctx.user!.id){await editor(ctx,row.projectId);return row;}
   try{
-    const {project}=await editor(ctx,row.projectId);
-    requireOrgRole({...ctx,user:ctx.user!},project.organizationId,"ADMIN");
+    await editor(ctx,row.projectId);
+    await requireProjectAccess({...ctx,user:ctx.user!},row.projectId,"ADMIN");
   }catch{throw new TRPCError({code:"NOT_FOUND"});}
   return row;
 }
@@ -144,7 +148,7 @@ export const repositoryConnectionsRouter=router({
     const stateHash=hashOAuthState(JSON.stringify([ctx.user.id,input.projectId,input.requestId]));
     const row=await ctx.prisma.$transaction(async tx=>{
       if(input.provider==="gitlab")await liveGitlabTokenEditor(tx,ctx.user.id,input.projectId,input.originalOrganizationId!,ctx.authenticatedClerkSubject!);
-      else await liveEditor(tx,project.organizationId,ctx.user.id);
+      else await liveEditor(tx,project.organizationId,ctx.user.id,false,project.id);
       const prior=await tx.repositoryConnection.findUnique({where:{stateHash}});
       if(prior){
         if(z.object({requestHash:z.string()}).safeParse(prior.encryptedVerifier).data?.requestHash!==requestHash)
@@ -167,7 +171,7 @@ export const repositoryConnectionsRouter=router({
       const catalog=z.array(repositorySelectionSchema).max(100).parse(listing.repositories);
       await ctx.prisma.$transaction(async tx=>{
         if(input.provider==="gitlab")await liveGitlabTokenEditor(tx,ctx.user.id,input.projectId,input.originalOrganizationId!,ctx.authenticatedClerkSubject!);
-        else await liveEditor(tx,project.organizationId,ctx.user.id);
+        else await liveEditor(tx,project.organizationId,ctx.user.id,false,project.id);
         const saved=await tx.repositoryConnection.updateMany({where:{id:row.id,status:"VERIFYING",authorizationExpiresAt:{gt:new Date()}},data:{status:"VERIFIED",encryptedToken:jsonToken(encryptToken(input.provider==="gitlab"?input.token:JSON.stringify(credentials))),accountLabel,verifiedAt:new Date(),catalog,catalogAt:new Date()}});
         if(saved.count!==1)throw new Error("Connection changed");
       });
@@ -181,7 +185,7 @@ export const repositoryConnectionsRouter=router({
     const row=await disconnectableConnection(ctx,input.id);
     if(!["bitbucket","azure-devops"].includes(row.provider) && !(row.provider==="gitlab"&&connectionAccessMethod(row)==="token"))throw new TRPCError({code:"BAD_REQUEST",message:"Use provider revocation for this authorization. Unmarked GitLab access cannot be removed as a token."});
     await ctx.prisma.$transaction(async tx=>{
-      await liveEditor(tx,row.organizationId,ctx.user.id,row.actorId!==ctx.user.id);
+      await liveEditor(tx,row.organizationId,ctx.user.id,row.actorId!==ctx.user.id,row.projectId);
       await tx.$queryRaw`SELECT id FROM "RepositoryConnection" WHERE id = ${row.id} FOR UPDATE`;
       const current=await tx.repositoryConnection.findUniqueOrThrow({where:{id:row.id}});
       if(row.provider==="gitlab" && (current.provider!=="gitlab" || connectionAccessMethod(current)!=="token"))throw new TRPCError({code:"CONFLICT",message:"The GitLab access method changed. No credential was removed."});
@@ -202,11 +206,12 @@ export const repositoryConnectionsRouter=router({
     const storageReady=credentialStorageReady();
     const redirectReady=callbackReady();
     const visibleConfigurations=[...configurations.map(row=>row.provider==="github-app"?publicGithubAppConfiguration(row,JSON.parse(decrypt(row.encryptedSecret))):{id:row.id,provider:row.provider,origin:row.origin}),...availablePlatformRepositoryConfigurations(configurations,storageReady&&redirectReady)].map(row=>({...row,authorizationKind:"authorizationKind" in row&&row.authorizationKind==="github-app"?"github-app" as const:undefined,installationUrl:"installationUrl" in row&&typeof row.installationUrl==="string"?row.installationUrl:undefined}));
-    return{organizationId:project.organizationId,configurations:visibleConfigurations,storageReady:storageReady && redirectReady,credentialStorageReady:storageReady,callbackReady:redirectReady,canConnect:membership.seatType==="FULL" && ["OWNER","ADMIN","EDITOR"].includes(membership.role),canConfigure:membership.seatType==="FULL" && ["OWNER","ADMIN"].includes(membership.role),redirectUri:redirectUri(),githubRedirectUri:redirectUri("github")};
+    return{organizationId:project.organizationId,configurations:visibleConfigurations,storageReady:storageReady && redirectReady,credentialStorageReady:storageReady,callbackReady:redirectReady,canConnect:await hasProjectAdministration(ctx.prisma,input.projectId,membership),canConfigure:membership.seatType==="FULL" && ["OWNER","ADMIN"].includes(membership.role),redirectUri:redirectUri(),githubRedirectUri:redirectUri("github")};
   }),
   revocableGrants:protectedProcedure.input(projectInput.extend({provider:z.enum(["github","gitlab"])})).query(async({ctx,input})=>{
-    const {project}=await editor(ctx,input.projectId);requireOrgRole(ctx,project.organizationId,"ADMIN");
-    const rows=await ctx.prisma.repositoryConnection.findMany({where:{organizationId:project.organizationId,provider:input.provider,configurationId:{not:null},OR:[{encryptedToken:{not:Prisma.DbNull}},{status:{in:["PENDING","VERIFYING"]}}]},orderBy:{createdAt:"desc"},take:100,select:{id:true,projectId:true,project:{select:{name:true}},accountLabel:true,status:true,origin:true,provider:true,configurationId:true,encryptedVerifier:true}});
+    const {project}=await requireProjectAccess(ctx,input.projectId,"ADMIN");
+    const accountAdmin=ctx.user.memberships.some(m=>m.organizationId===project.organizationId&&["OWNER","ADMIN"].includes(m.role)&&m.seatType==="FULL");
+    const rows=await ctx.prisma.repositoryConnection.findMany({where:{organizationId:project.organizationId,...(accountAdmin?{}:{projectId:input.projectId}),provider:input.provider,configurationId:{not:null},OR:[{encryptedToken:{not:Prisma.DbNull}},{status:{in:["PENDING","VERIFYING"]}}]},orderBy:{createdAt:"desc"},take:100,select:{id:true,projectId:true,project:{select:{name:true}},accountLabel:true,status:true,origin:true,provider:true,configurationId:true,encryptedVerifier:true}});
     return rows.filter(row=>connectionAccessMethod(row)==="oauth").map(row=>({id:row.id,projectId:row.projectId,projectName:row.project.name,accountLabel:row.accountLabel,status:row.status,origin:row.origin}));
   }),
   configureGitlab:protectedProcedure.input(projectInput.extend({origin:z.string().max(300),clientId:z.string().trim().min(1).max(300),clientSecret:z.string().min(1).max(2000)})).mutation(async({ctx,input})=>{
@@ -254,7 +259,7 @@ export const repositoryConnectionsRouter=router({
     const {project}=await editor(ctx,input.projectId);
     if(!encryptionReady())throw unavailable();
     return ctx.prisma.$transaction(async tx=>{
-      await liveEditor(tx,project.organizationId,ctx.user.id);
+      await liveEditor(tx,project.organizationId,ctx.user.id,false,project.id);
       // The hourly limit is actor-wide, including simultaneous attempts in
       // different workspaces. Serialize that count without provider I/O.
       const projects=await tx.$queryRaw<Array<{organizationId:string}>>`SELECT "organizationId" FROM "Project" WHERE id=${input.projectId} FOR UPDATE`;
@@ -324,7 +329,7 @@ export const repositoryConnectionsRouter=router({
       issuedGrant={provider:row.provider,origin:row.origin,...providerCredentials,token:verified.token};
       // Permissions may have changed while the provider was contacted.
       await ctx.prisma.$transaction(async tx=>{
-        if(app)await liveRepositoryAppEditor(tx,ctx,row);else await liveEditor(tx,row.organizationId,ctx.user.id);
+        if(app)await liveRepositoryAppEditor(tx,ctx,row);else await liveEditor(tx,row.organizationId,ctx.user.id,false,row.projectId);
         const renewal=row.provider==="gitlab"&&"renewal" in verified&&verified.renewal?gitlabRenewalSchema.parse({version:"gitlab-refresh/v1",...verified.renewal}):null;
         const saved=await tx.repositoryConnection.updateMany({where:{id:row.id,status:"VERIFYING"},data:{status:"VERIFIED",encryptedToken:jsonToken(encryptToken(verified.token)),encryptedVerifier:renewal?jsonToken(encryptToken(JSON.stringify(renewal))):Prisma.DbNull,tokenExpiresAt:verified.expiresAt,accountLabel:verified.accountLabel,verifiedAt:new Date()}});
         if(saved.count!==1)throw new Error("Connection canceled");
@@ -403,7 +408,7 @@ export const repositoryConnectionsRouter=router({
       if(!config)throw new TRPCError({code:"PRECONDITION_FAILED",message:"Provider application settings are unavailable. The connection was not disconnected."});
       // Check live authorization before provider I/O. If access changes during
       // revocation, the confirmed token still needs to be cleared locally.
-      await ctx.prisma.$transaction(tx=>liveEditor(tx,row.organizationId,ctx.user.id,adminDisconnect));
+      await ctx.prisma.$transaction(tx=>liveEditor(tx,row.organizationId,ctx.user.id,adminDisconnect,row.projectId));
       try{
         await revokeGrant({provider:row.provider,origin:row.origin,...applicationCredentials(config),token:decrypt(row.encryptedToken)});
       }catch{
@@ -411,7 +416,7 @@ export const repositoryConnectionsRouter=router({
       }
     }
     await ctx.prisma.$transaction(async tx=>{
-      if(!row.encryptedToken)await liveEditor(tx,row.organizationId,ctx.user.id,adminDisconnect);
+      if(!row.encryptedToken)await liveEditor(tx,row.organizationId,ctx.user.id,adminDisconnect,row.projectId);
       await tx.$queryRaw`SELECT id FROM "RepositoryConnection" WHERE id = ${row.id} FOR UPDATE`;
       const current=await tx.repositoryConnection.findUnique({where:{id:row.id}});
       if(!current || current.status!==row.status || JSON.stringify(current.encryptedToken)!==JSON.stringify(row.encryptedToken))
@@ -436,13 +441,13 @@ export const repositoryConnectionsRouter=router({
   groups:protectedProcedure.input(z.object({id:z.string(),page:z.number().int().min(1).max(100).default(1),search:z.string().trim().max(100).default("")})).query(async({ctx,input})=>{
     const row=await ownConnection(ctx,input.id);requireVerified(row);
     if(row.provider!=="gitlab")throw new TRPCError({code:"BAD_REQUEST",message:"Groups are only available for GitLab."});
-    await ctx.prisma.$transaction(async tx=>{await liveEditor(tx,row.organizationId,ctx.user.id);const current=await tx.repositoryConnection.findUniqueOrThrow({where:{id:row.id}});requireVerified(current);if(JSON.stringify(current.encryptedToken)!==JSON.stringify(row.encryptedToken))throw new TRPCError({code:"CONFLICT",message:"Connection changed. Refresh before listing groups."});});
-    try{const groups=await listGitlabGroups(row.origin,decrypt(row.encryptedToken),input.page,input.search);await ctx.prisma.$transaction(async tx=>{await liveEditor(tx,row.organizationId,ctx.user.id);const current=await tx.repositoryConnection.findUniqueOrThrow({where:{id:row.id}});requireVerified(current);if(JSON.stringify(current.encryptedToken)!==JSON.stringify(row.encryptedToken))throw new TRPCError({code:"CONFLICT",message:"Connection changed. Refresh before listing groups."});});return{groups,hasMore:groups.length===100&&input.page<100,limitReached:groups.length===100&&input.page===100};}
+    await ctx.prisma.$transaction(async tx=>{await liveEditor(tx,row.organizationId,ctx.user.id,false,row.projectId);const current=await tx.repositoryConnection.findUniqueOrThrow({where:{id:row.id}});requireVerified(current);if(JSON.stringify(current.encryptedToken)!==JSON.stringify(row.encryptedToken))throw new TRPCError({code:"CONFLICT",message:"Connection changed. Refresh before listing groups."});});
+    try{const groups=await listGitlabGroups(row.origin,decrypt(row.encryptedToken),input.page,input.search);await ctx.prisma.$transaction(async tx=>{await liveEditor(tx,row.organizationId,ctx.user.id,false,row.projectId);const current=await tx.repositoryConnection.findUniqueOrThrow({where:{id:row.id}});requireVerified(current);if(JSON.stringify(current.encryptedToken)!==JSON.stringify(row.encryptedToken))throw new TRPCError({code:"CONFLICT",message:"Connection changed. Refresh before listing groups."});});return{groups,hasMore:groups.length===100&&input.page<100,limitReached:groups.length===100&&input.page===100};}
     catch{throw new TRPCError({code:"BAD_REQUEST",message:"Could not list GitLab groups. Check access to the selected instance."});}
   }),
   list:protectedProcedure.input(z.object({id:z.string(),page:z.number().int().min(1).max(100).default(1),search:z.string().trim().max(100).default(""),restartCatalogue:z.boolean().default(false),gitlabScope:gitlabRepositoryScopeSchema.optional(),githubInstallationId:githubInstallationIdSchema.optional(),githubInstallationPage:z.number().int().min(1).max(100).optional()})).query(async({ctx,input})=>{
     const row=await ownConnection(ctx,input.id);requireVerified(row);
-    await ctx.prisma.$transaction(async tx=>{await liveEditor(tx,row.organizationId,ctx.user.id);const current=await tx.repositoryConnection.findUniqueOrThrow({where:{id:row.id}});requireVerified(current);if(JSON.stringify(current.encryptedToken)!==JSON.stringify(row.encryptedToken))throw new TRPCError({code:"CONFLICT",message:"Connection changed. Refresh before listing."});});
+    await ctx.prisma.$transaction(async tx=>{await liveEditor(tx,row.organizationId,ctx.user.id,false,row.projectId);const current=await tx.repositoryConnection.findUniqueOrThrow({where:{id:row.id}});requireVerified(current);if(JSON.stringify(current.encryptedToken)!==JSON.stringify(row.encryptedToken))throw new TRPCError({code:"CONFLICT",message:"Connection changed. Refresh before listing."});});
     if(!["gitlab","github","bitbucket","azure-devops"].includes(row.provider))throw new TRPCError({code:"PRECONDITION_FAILED",message:"This provider does not support verified repository listing."});
     if(input.gitlabScope&&row.provider!=="gitlab")throw new TRPCError({code:"BAD_REQUEST",message:"Group scope is only available for GitLab."});
     const githubConfig=row.provider==="github"&&row.configurationId?await ctx.prisma.repositoryProviderConfiguration.findFirst({where:{id:row.configurationId,organizationId:row.organizationId,provider:configurationProvider(row.provider),origin:GITHUB_ORIGIN}}):null;
@@ -473,7 +478,7 @@ export const repositoryConnectionsRouter=router({
     // This permits reviewed multi-selection across pages without treating an
     // unlisted repository ID as verified or retaining a stale catalog forever.
     const {catalog,catalogReset,catalogAt}=await ctx.prisma.$transaction(async tx=>{
-      if(githubApp)await liveRepositoryAppEditor(tx,ctx,row);else await liveEditor(tx,row.organizationId,ctx.user.id);
+      if(githubApp)await liveRepositoryAppEditor(tx,ctx,row);else await liveEditor(tx,row.organizationId,ctx.user.id,false,row.projectId);
       await tx.$queryRaw`SELECT id FROM "RepositoryConnection" WHERE id = ${row.id} FOR UPDATE`;
       const current=await tx.repositoryConnection.findUniqueOrThrow({where:{id:row.id}});
       requireVerified(current);
@@ -509,7 +514,7 @@ export const repositoryConnectionsRouter=router({
     if(row.provider==="github"&&!config)throw unavailable();
     if(app&&catalog.some(repo=>!repo.scopeKey||!/^\["github-installation\/v1","[1-9][0-9]{0,15}"\]$/.test(repo.scopeKey)))throw new TRPCError({code:"PRECONDITION_FAILED",message:"Refresh and review one installed account before connecting."});
     await ctx.prisma.$transaction(async tx=>{
-      if(app)await liveRepositoryAppEditor(tx,ctx,row);else await liveEditor(tx,row.organizationId,ctx.user.id);
+      if(app)await liveRepositoryAppEditor(tx,ctx,row);else await liveEditor(tx,row.organizationId,ctx.user.id,false,row.projectId);
       await tx.$queryRaw`SELECT id FROM "RepositoryConnection" WHERE id = ${row.id} FOR UPDATE`;
       const current=await tx.repositoryConnection.findUniqueOrThrow({where:{id:row.id}});requireVerified(current);
       if(app&&(current.configurationId!==row.configurationId||current.organizationId!==row.organizationId||current.projectId!==row.projectId||current.actorId!==row.actorId||current.origin!==row.origin||current.provider!==row.provider||JSON.stringify(current.encryptedToken)!==JSON.stringify(row.encryptedToken)))throw new TRPCError({code:"CONFLICT",message:"Connection changed. Refresh before connecting repositories."});

@@ -1,7 +1,8 @@
+import { lockProjectAdministrator, PROJECT_KEY_PERMISSIONS } from "../services/projectAdministration.js";
 import { z } from "@vaettir/core/dist/validation.js";
 import { TRPCError } from "@trpc/server";
 import { Prisma } from "@vaettir/db";
-import { router, protectedProcedure, requireOrgRole } from "../trpc.js";
+import { router, protectedProcedure, requireOrgRole, requireProjectAccess } from "../trpc.js";
 import { generateApiKey } from "../services/apiKeyAuth.js";
 
 const ROLES = z.enum(["VIEWER", "COMPLIANCE_AUDITOR", "EDITOR", "ADMIN"]);
@@ -18,7 +19,7 @@ async function requireLiveKeyAdmin(tx: Prisma.TransactionClient, organizationId:
 
 export const apiKeysRouter = router({
   list: protectedProcedure
-    .input(z.object({ organizationId: z.string() }))
+    .input(z.object({ organizationId: z.string(), projectId: z.string().optional() }))
     .output(
       z.array(
         z.object({
@@ -26,6 +27,8 @@ export const apiKeysRouter = router({
           name: z.string(),
           keyPrefix: z.string(),
           role: z.string(),
+          projectId: z.string().nullable(),
+          permissions: z.array(z.string()),
           createdAt: z.date(),
           lastUsedAt: z.date().nullable(),
           revokedAt: z.date().nullable(),
@@ -33,11 +36,15 @@ export const apiKeysRouter = router({
       ),
     )
     .query(async ({ ctx, input }) => {
-      requireOrgRole(ctx, input.organizationId, "ADMIN");
+      if (input.projectId) {
+        const { project } = await requireProjectAccess(ctx, input.projectId, "ADMIN");
+        if (project.organizationId !== input.organizationId) throw new TRPCError({ code: "FORBIDDEN" });
+      } else requireOrgRole(ctx, input.organizationId, "ADMIN");
       return ctx.prisma.$transaction(async tx => {
-        await requireLiveKeyAdmin(tx, input.organizationId, ctx.user.id, false);
+        if (input.projectId) await lockProjectAdministrator(tx, input.projectId, input.organizationId, ctx.user.id);
+        else await requireLiveKeyAdmin(tx, input.organizationId, ctx.user.id, false);
         return tx.apiKey.findMany({
-          where: { organizationId: input.organizationId },
+          where: { organizationId: input.organizationId, ...(input.projectId ? { projectId: input.projectId } : {}) },
           orderBy: { createdAt: "desc" },
         });
       });
@@ -47,14 +54,20 @@ export const apiKeysRouter = router({
   // can act on the org (scoped to whatever role it's granted), not
   // something an EDITOR should be able to hand out on their own.
   create: protectedProcedure
-    .input(z.object({ organizationId: z.string(), name: z.string().min(1), role: ROLES.default("EDITOR") }))
+    .input(z.object({ organizationId: z.string(), name: z.string().min(1), role: ROLES.default("EDITOR"), projectId: z.string().optional(), permissions: z.array(z.enum(PROJECT_KEY_PERMISSIONS)).min(1).optional() }))
     .output(z.object({ id: z.string(), key: z.string() }))
     .mutation(async ({ ctx, input }) => {
-      requireOrgRole(ctx, input.organizationId, "ADMIN");
-      const { rawKey, hashedKey, keyPrefix } = generateApiKey();
+      if (input.projectId) {
+        const { project } = await requireProjectAccess(ctx, input.projectId, "ADMIN");
+        if (project.organizationId !== input.organizationId) throw new TRPCError({ code: "FORBIDDEN" });
+      } else requireOrgRole(ctx, input.organizationId, "ADMIN");
+      if (input.projectId && (!input.permissions?.length || !["VIEWER", "EDITOR"].includes(input.role) || (input.role === "VIEWER" && input.permissions.some(p => ["WRITE_CASES", "SUBMIT_RESULTS"].includes(p)))))
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Choose project permissions within the key role." });
+      const { rawKey, hashedKey, keyPrefix } = generateApiKey(!!input.projectId);
 
       const created = await ctx.prisma.$transaction(async (tx) => {
-        await requireLiveKeyAdmin(tx, input.organizationId, ctx.user.id, true);
+        if (input.projectId) await lockProjectAdministrator(tx, input.projectId, input.organizationId, ctx.user.id);
+        else await requireLiveKeyAdmin(tx, input.organizationId, ctx.user.id, true);
         const serviceUser = await tx.user.create({
           data: {
             clerkUserId: `apikey_${keyPrefix}_${Date.now()}`,
@@ -68,6 +81,8 @@ export const apiKeysRouter = router({
         return tx.apiKey.create({
           data: {
             organizationId: input.organizationId,
+            projectId: input.projectId ?? null,
+            permissions: input.projectId ? input.permissions : [],
             name: input.name,
             keyPrefix,
             hashedKey,
@@ -86,9 +101,11 @@ export const apiKeysRouter = router({
     .input(z.object({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
       const apiKey = await ctx.prisma.apiKey.findUniqueOrThrow({ where: { id: input.id } });
-      requireOrgRole(ctx, apiKey.organizationId, "ADMIN");
+      if (apiKey.projectId) await requireProjectAccess(ctx, apiKey.projectId, "ADMIN");
+      else requireOrgRole(ctx, apiKey.organizationId, "ADMIN");
       await ctx.prisma.$transaction(async tx => {
-        await requireLiveKeyAdmin(tx, apiKey.organizationId, ctx.user.id, true);
+        if (apiKey.projectId) await lockProjectAdministrator(tx, apiKey.projectId, apiKey.organizationId, ctx.user.id);
+        else await requireLiveKeyAdmin(tx, apiKey.organizationId, ctx.user.id, true);
         await tx.apiKey.update({ where: { id: input.id }, data: { revokedAt: new Date() } });
       });
     }),

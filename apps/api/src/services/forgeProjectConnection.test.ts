@@ -16,6 +16,7 @@ function fixture() {
     user: { findUnique: vi.fn(async () => ({ ...actor, clerkUserId: state.clerk, memberships: [{ organizationId: "org", role: state.role, seatType: state.seat }] })) },
     organization: { findUnique: vi.fn(async () => ({ suspendedAt: state.suspended ? new Date() : null })), findMany: vi.fn(async () => state.suspended ? [] : [{ id: "org", name: "Company" }]) },
     project: { findUnique: vi.fn(async ({ where }: { where: { id: string } }) => ({ id: where.id, organizationId: state.moved ? "foreign" : "org" })), findMany: vi.fn(async () => [{ id: "project", name: "Synthetic project", organizationId: "org" }]) },
+    projectAdministrator: { findMany: vi.fn().mockResolvedValue([]) },
     auditLog: {
       findUnique: vi.fn(async ({ where }: { where: { id: string } }) => rows.find(r => r.id === where.id) ?? null),
       findMany: vi.fn(async ({ where }: { where: Record<string, unknown> }) => rows.filter(r => Object.entries(where).every(([k, v]) => r[k as keyof Row] === v))),

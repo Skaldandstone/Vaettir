@@ -12,6 +12,13 @@ RUN node /build/scripts/fetch-sqlite-runtime-sources.mjs /build/sqlite-inputs
 ARG VAETTIR_RELEASE_COMMIT
 ENV VAETTIR_SQLITE_SOURCE_COMMIT=$VAETTIR_RELEASE_COMMIT
 RUN --network=none sh /build/scripts/build-sqlite-runtime.sh /build/sqlite-inputs /build/sqlite-native /build/scripts
+# BEGIN CPAN YAML security fix (upstream 0.021, full suite offline).
+ADD --checksum=sha256:552569d2c6167ae1e00e017b37a32e431f80cf7855d11b1fcbd43a826f4a6d3f https://cpan.metacpan.org/authors/id/E/ET/ETHER/CPAN-Meta-YAML-0.021.tar.gz /build/cpan-yaml.tar.gz
+RUN --network=none mkdir /build/cpan-yaml \
+    && tar -xzf /build/cpan-yaml.tar.gz --strip-components=1 -C /build/cpan-yaml \
+    && cd /build/cpan-yaml && perl Makefile.PL && timeout 180 make test \
+    && echo '0adc8e641a3b126b977b17c938a0b49e89935d8453880f012ca5c551c0b0060f  lib/CPAN/Meta/YAML.pm' | sha256sum -c -
+# END CPAN YAML security fix.
 
 # Isolated C/C++ and signed Node proof. This image never receives customer data
 # or provider credentials. The final target contains only reviewed artifacts.
@@ -183,6 +190,12 @@ RUN --network=none timeout 60 dpkg --install /tmp/vaettir-sqlite.deb \
     && rm /tmp/vaettir-sqlite.deb \
     && node /app/scripts/check-sqlite-runtime.mjs --installed /usr/share/vaettir/sqlite-security
 
+# BEGIN CPAN YAML installed security proof.
+COPY --from=sqlite-security /build/cpan-yaml/lib/CPAN/Meta/YAML.pm /build/cpan-yaml/LICENSE /build/cpan-yaml/Changes /usr/share/vaettir/cpan-yaml/
+COPY scripts/install-cpan-yaml-security.mjs /app/scripts/
+RUN --network=none node /app/scripts/install-cpan-yaml-security.mjs install \
+    && node /app/scripts/install-cpan-yaml-security.mjs verify
+# END CPAN YAML installed security proof.
 RUN --network=none sh /app/scripts/check-openssl-runtime.sh installed
 RUN --network=none sh /app/scripts/check-util-linux-runtime.sh installed
 USER nextjs

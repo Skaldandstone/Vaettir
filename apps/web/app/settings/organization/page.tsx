@@ -1,5 +1,6 @@
 "use client";
 
+import { ApiKeysSection } from "@/components/ApiKeysSection";
 import { ActionButton } from "@/components/ui/ActionButton";
 import { roleLabel } from "@/lib/membership";
 
@@ -8,125 +9,9 @@ import { trpcReact, type RouterOutputs } from "@/lib/trpcReact";
 import { canAdministerOrganization } from "@/lib/membership";
 
 type Labels = { action: string; expectedActionOrData: string; expectedResult: string; expectedResponse: string };
-const API_KEY_ROLES = ["VIEWER", "COMPLIANCE_AUDITOR", "EDITOR", "ADMIN"];
 
-function ApiKeysSection({ organizationId }: { organizationId: string }) {
-  const utils = trpcReact.useUtils();
-  const keysQuery = trpcReact.apiKeys.list.useQuery({ organizationId });
-  const keys = keysQuery.data ?? [];
-  const loading = keysQuery.isPending;
-  const loadError = keysQuery.error?.message ?? null;
-  const createMutation = trpcReact.apiKeys.create.useMutation();
-  const revokeMutation = trpcReact.apiKeys.revoke.useMutation();
-  const [error, setError] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [role, setRole] = useState("EDITOR");
-  const [creating, setCreating] = useState(false);
-  const [freshKey, setFreshKey] = useState<string | null>(null);
 
-  function load() {
-    void utils.apiKeys.list.invalidate({ organizationId });
-  }
 
-  async function create() {
-    if (!name.trim()) return;
-    setCreating(true);
-    setError(null);
-    try {
-      const res = await createMutation.mutateAsync({ organizationId, name: name.trim(), role: role as never });
-      setFreshKey(res.key);
-      setName("");
-      load();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  async function revoke(id: string) {
-    if (!confirm("Revoke this key? Anything using it will stop working immediately.")) return;
-    await revokeMutation.mutateAsync({ id });
-    load();
-  }
-
-  return (
-    <div style={{ marginTop: 32 }}>
-      <h2>API keys</h2>
-      <p style={{ color: "var(--muted)", fontSize: 13 }}>
-        Service tokens for CI integrations (test result ingestion, PR scanning) that don&apos;t go through a human
-        session. Each key acts with the role you grant it.
-      </p>
-
-      {freshKey && (
-        <div className="panel" style={{ borderColor: "var(--frost)", marginBottom: 12 }}>
-          <p style={{ margin: 0 }}>
-            <strong>Copy this now — it won&apos;t be shown again:</strong>
-          </p>
-          <code style={{ display: "block", marginTop: 6, wordBreak: "break-all" }}>{freshKey}</code>
-          <button className="btn-secondary" style={{ marginTop: 8 }} onClick={() => setFreshKey(null)}>
-            Done
-          </button>
-        </div>
-      )}
-
-      {(error ?? loadError) && <p style={{ color: "var(--ember)" }}>{error ?? loadError}</p>}
-      {loading && <p>Loading…</p>}
-
-      {!loading && (
-        <table style={{ borderCollapse: "collapse", width: "100%", marginBottom: 16 }}>
-          <thead>
-            <tr>
-              <th style={cellStyle}>Name</th>
-              <th style={cellStyle}>Key</th>
-              <th style={cellStyle}>Role</th>
-              <th style={cellStyle}>Last used</th>
-              <th style={cellStyle}></th>
-            </tr>
-          </thead>
-          <tbody>
-            {keys.map((k) => (
-              <tr key={k.id} style={{ opacity: k.revokedAt ? 0.5 : 1 }}>
-                <td style={cellStyle}>{k.name}</td>
-                <td style={cellStyle}>
-                  <code>{k.keyPrefix}…</code>
-                </td>
-                <td style={cellStyle}>{roleLabel(k.role)}</td>
-                <td style={cellStyle}>{k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString() : "never"}</td>
-                <td style={cellStyle}>
-                  {k.revokedAt ? "revoked" : <button onClick={() => revoke(k.id)}>Revoke</button>}
-                </td>
-              </tr>
-            ))}
-            {keys.length === 0 && (
-              <tr>
-                <td colSpan={5} style={cellStyle} className="text-muted">
-                  No API keys yet.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      )}
-
-      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Key name, e.g. GitHub Actions" style={{ flex: 1 }} />
-        <select value={role} onChange={(e) => setRole(e.target.value)}>
-          {API_KEY_ROLES.map((r) => (
-            <option key={r} value={r}>
-              {roleLabel(r)}
-            </option>
-          ))}
-        </select>
-        <ActionButton className="btn-primary" onClick={create} disabled={creating || !name.trim()} tooltip={<>
-          {creating ? "Creating…" : "+ New key"}
-         </>}>
-          {creating ? "Creating…" : "New key"}
-        </ActionButton>
-      </div>
-    </div>
-  );
-}
 
 // P9-06: outbound webhooks. Deliberately separate from ApiKeysSection above
 // (inbound auth for CI callers) - this is the opposite direction, the
@@ -196,7 +81,7 @@ function SlackEventNotificationsSection({ organizationId }: { organizationId: st
         ))}
         <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 6 }}>
           <button className="btn-primary" onClick={save} disabled={saving}>
-            {saving ? "Saving…" : "Save"}
+            {saving ? "Savingâ€¦" : "Save"}
           </button>
           {saved && <span style={{ color: "var(--frost)" }}>Saved.</span>}
         </div>
@@ -252,7 +137,7 @@ function LinearIntegrationSection({ organizationId }: { organizationId: string }
       <h2 style={{ marginTop: 0 }}>Linear integration</h2>
       <details><summary>Details</summary><p className="text-muted" style={{ fontSize: 13 }}>
         Link requirements to Linear issues and pull their status back automatically. Create a personal API key in
-        Linear (Settings → Security & access → Personal API keys), and, for real-time sync, a webhook in Linear
+        Linear (Settings â†’ Security & access â†’ Personal API keys), and, for real-time sync, a webhook in Linear
         pointed at this deployment&apos;s <code>/webhooks/linear/{organizationId}</code> with its own signing secret.
       </p></details>
       <div style={{ display: "grid", gap: 12, maxWidth: 480 }}>
@@ -263,7 +148,7 @@ function LinearIntegrationSection({ organizationId }: { organizationId: string }
           <div style={{ display: "flex", gap: 8 }}>
             <input type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} style={{ flex: 1 }} />
             <button className="btn-secondary" onClick={saveApiKey} disabled={apiKeyMutation.isPending}>
-              {apiKeyMutation.isPending ? "Saving…" : "Save"}
+              {apiKeyMutation.isPending ? "Savingâ€¦" : "Save"}
             </button>
           </div>
         </div>
@@ -274,7 +159,7 @@ function LinearIntegrationSection({ organizationId }: { organizationId: string }
           <div style={{ display: "flex", gap: 8 }}>
             <input type="password" value={webhookSecret} onChange={(e) => setWebhookSecret(e.target.value)} style={{ flex: 1 }} />
             <button className="btn-secondary" onClick={saveWebhookSecret} disabled={webhookSecretMutation.isPending}>
-              {webhookSecretMutation.isPending ? "Saving…" : "Save"}
+              {webhookSecretMutation.isPending ? "Savingâ€¦" : "Save"}
             </button>
           </div>
         </div>
@@ -318,7 +203,7 @@ function DatadogIntegrationSection({ organizationId }: { organizationId: string 
         the tagged project&apos;s most recently shipped release. On each monitor you want connected, add the tag{" "}
         <code>vaettir_project:&lt;a value you choose&gt;</code>, then set that same value on the project&apos;s
         overview page. In the monitor&apos;s notification, add <code>@webhook-vaettir</code> and configure that
-        webhook integration (Integrations → Webhooks) with URL{" "}
+        webhook integration (Integrations â†’ Webhooks) with URL{" "}
         <code>/webhooks/datadog/{organizationId}</code>, a custom header{" "}
         <code>X-Vaettir-Datadog-Secret</code> set to the secret below, and this JSON payload:{" "}
         <code>{`{"transition": "$ALERT_TRANSITION", "priority": "$ALERT_PRIORITY", "title": "$ALERT_TITLE", "projectTag": "$TAGS[vaettir_project]"}`}</code>.
@@ -326,7 +211,7 @@ function DatadogIntegrationSection({ organizationId }: { organizationId: string 
       <div style={{ display: "flex", gap: 8, maxWidth: 480 }}>
         <input type="password" value={webhookSecret} onChange={(e) => setWebhookSecret(e.target.value)} style={{ flex: 1 }} />
         <button className="btn-secondary" onClick={saveWebhookSecret} disabled={webhookSecretMutation.isPending}>
-          {webhookSecretMutation.isPending ? "Saving…" : org.datadogWebhookConfigured ? "Update" : "Save"}
+          {webhookSecretMutation.isPending ? "Savingâ€¦" : org.datadogWebhookConfigured ? "Update" : "Save"}
         </button>
       </div>
       {org.datadogWebhookConfigured && (
@@ -402,7 +287,7 @@ function JiraIntegrationSection({ organizationId }: { organizationId: string }) 
             <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder={org.jiraEmail ?? "you@company.com"} />
             <input type="password" value={apiToken} onChange={(e) => setApiToken(e.target.value)} placeholder="API token" />
             <button className="btn-secondary" onClick={saveConnection} disabled={connectionMutation.isPending} style={{ justifySelf: "start" }}>
-              {connectionMutation.isPending ? "Saving…" : "Save connection"}
+              {connectionMutation.isPending ? "Savingâ€¦" : "Save connection"}
             </button>
           </div>
         </div>
@@ -411,7 +296,7 @@ function JiraIntegrationSection({ organizationId }: { organizationId: string }) 
             Webhook shared secret {org.jiraWebhookConfigured && <span style={{ color: "var(--frost)" }}>(configured)</span>}
           </label>
           <details><summary>Details</summary><p className="text-muted" style={{ fontSize: 12, margin: "2px 0 6px" }}>
-            For real-time sync, add a Jira Automation rule (When: issue transitions → Then: Send web request) posting
+            For real-time sync, add a Jira Automation rule (When: issue transitions â†’ Then: Send web request) posting
             to <code>/webhooks/jira/{organizationId}</code> with header <code>X-Vaettir-Jira-Secret</code> set to this
             value, and a JSON body of{" "}
             <code>{`{"issueKey": "{{issue.key}}", "status": "{{issue.status.name}}"}`}</code>.
@@ -419,7 +304,7 @@ function JiraIntegrationSection({ organizationId }: { organizationId: string }) 
           <div style={{ display: "flex", gap: 8 }}>
             <input type="password" value={webhookSecret} onChange={(e) => setWebhookSecret(e.target.value)} style={{ flex: 1 }} />
             <button className="btn-secondary" onClick={saveWebhookSecret} disabled={webhookSecretMutation.isPending}>
-              {webhookSecretMutation.isPending ? "Saving…" : "Save"}
+              {webhookSecretMutation.isPending ? "Savingâ€¦" : "Save"}
             </button>
           </div>
         </div>
@@ -511,7 +396,7 @@ function WebhooksSection({ organizationId }: { organizationId: string }) {
       {freshSecret && (
         <div className="panel" style={{ borderColor: "var(--frost)", marginBottom: 12 }}>
           <p style={{ margin: 0 }}>
-            <strong>Copy this secret now — it won&apos;t be shown again:</strong>
+            <strong>Copy this secret now â€” it won&apos;t be shown again:</strong>
           </p>
           <code style={{ display: "block", marginTop: 6, wordBreak: "break-all" }}>{freshSecret}</code>
           <button className="btn-secondary" style={{ marginTop: 8 }} onClick={() => setFreshSecret(null)}>
@@ -521,7 +406,7 @@ function WebhooksSection({ organizationId }: { organizationId: string }) {
       )}
 
       {(error ?? loadError) && <p style={{ color: "var(--ember)" }}>{error ?? loadError}</p>}
-      {loading && <p>Loading…</p>}
+      {loading && <p>Loadingâ€¦</p>}
 
       {!loading && (
         <table style={{ borderCollapse: "collapse", width: "100%", marginBottom: 16 }}>
@@ -543,7 +428,7 @@ function WebhooksSection({ organizationId }: { organizationId: string }) {
                 <td style={cellStyle}>{ep.enabled ? "enabled" : "disabled"}</td>
                 <td style={cellStyle}>
                   <button onClick={() => sendTest(ep.id)} disabled={testingId === ep.id} style={{ marginRight: 6 }}>
-                    {testingId === ep.id ? "Sending…" : "Send test"}
+                    {testingId === ep.id ? "Sendingâ€¦" : "Send test"}
                   </button>
                   <button onClick={() => viewDeliveries(ep.id)} style={{ marginRight: 6 }}>
                     Deliveries
@@ -570,7 +455,7 @@ function WebhooksSection({ organizationId }: { organizationId: string }) {
           <ul>
             {deliveries.map((d) => (
               <li key={d.id}>
-                {new Date(d.createdAt).toLocaleString()} — {d.eventType} —{" "}
+                {new Date(d.createdAt).toLocaleString()} â€” {d.eventType} â€”{" "}
                 {d.success ? `OK (${d.responseStatus})` : `FAILED${d.responseStatus ? ` (${d.responseStatus})` : ""}${d.error ? `: ${d.error}` : ""}`}
               </li>
             ))}
@@ -591,9 +476,9 @@ function WebhooksSection({ organizationId }: { organizationId: string }) {
           ))}
         </div>
         <ActionButton className="btn-primary" onClick={create} disabled={creating || !url.trim() || selectedEvents.length === 0} tooltip={<>
-          {creating ? "Creating…" : "+ New webhook"}
+          {creating ? "Creatingâ€¦" : "+ New webhook"}
          </>}>
-          {creating ? "Creating…" : "New webhook"}
+          {creating ? "Creatingâ€¦" : "New webhook"}
         </ActionButton>
       </div>
     </div>
@@ -742,10 +627,10 @@ function PlanTypesSection() {
           {formOpen ? "Cancel" : "New type"}
         </ActionButton>
       </div>
-      <p style={{ color: "var(--muted)", fontSize: 13 }}>Create a reusable plan type with your team’s fields. <a className="inline-help" href="/guide#plans" target="_blank" rel="noopener noreferrer" title="Open the guide in a new tab">Help</a></p>
+      <p style={{ color: "var(--muted)", fontSize: 13 }}>Create a reusable plan type with your teamâ€™s fields. <a className="inline-help" href="/guide#plans" target="_blank" rel="noopener noreferrer" title="Open the guide in a new tab">Help</a></p>
 
       {(error ?? loadError) && <p style={{ color: "var(--ember)" }}>{error ?? loadError}</p>}
-      {loading && <p>Loading…</p>}
+      {loading && <p>Loadingâ€¦</p>}
 
       {!loading && (
         <table style={{ borderCollapse: "collapse", width: "100%", marginBottom: 16 }}>
@@ -848,9 +733,9 @@ function PlanTypesSection() {
           </div>
 
           <ActionButton className="btn-primary" onClick={create} disabled={creating || !key.trim() || !name.trim()} tooltip={<>
-            {creating ? "Creating…" : "Create plan type"}
+            {creating ? "Creatingâ€¦" : "Create plan type"}
            </>}>
-            {creating ? "Creating…" : "Create type"}
+            {creating ? "Creatingâ€¦" : "Create type"}
           </ActionButton>
         </div>
       )}
@@ -873,7 +758,7 @@ function AiCreditsSection({ organizationId }: { organizationId: string }) {
       <div className="panel" style={{ marginBottom: 12 }}>
         <div style={{ fontSize: 28, fontWeight: 700 }}>{status.balance}</div>
         <div className="text-muted" style={{ fontSize: 12 }}>
-          credits remaining · {status.includedPerMonth}/month included on the {status.planTierName} plan
+          credits remaining Â· {status.includedPerMonth}/month included on the {status.planTierName} plan
         </div>
       </div>
       {status.recent.length > 0 && (
@@ -892,7 +777,7 @@ function AiCreditsSection({ organizationId }: { organizationId: string }) {
               <tr key={t.id}>
                 <td style={cellStyle}>{new Date(t.createdAt).toLocaleString()}</td>
                 <td style={cellStyle}>{t.type}</td>
-                <td style={cellStyle}>{t.operation ?? t.description ?? "—"}</td>
+                <td style={cellStyle}>{t.operation ?? t.description ?? "â€”"}</td>
                 <td style={{ ...cellStyle, color: t.amount < 0 ? "var(--ember)" : "var(--frost)" }}>
                   {t.amount > 0 ? "+" : ""}
                   {t.amount}
@@ -900,7 +785,7 @@ function AiCreditsSection({ organizationId }: { organizationId: string }) {
                 <td style={cellStyle} className="text-muted" title={t.model ?? undefined}>
                   {t.inputTokens !== null && t.outputTokens !== null
                     ? `${t.inputTokens.toLocaleString()} in / ${t.outputTokens.toLocaleString()} out`
-                    : "—"}
+                    : "â€”"}
                 </td>
               </tr>
             ))}
@@ -1104,14 +989,14 @@ export default function OrganizationSettingsPage() {
       <div style={{ maxWidth: 640 }}>
         <h1>{orgName} settings</h1>
         <p className="text-muted" style={{ fontSize: 13 }}>
-          You have read-only access to this organization — its settings are managed by an Owner or Admin. Your
+          You have read-only access to this organization â€” its settings are managed by an Owner or Admin. Your
           plan and AI credit usage are shown below.
         </p>
         <AiCreditsSection organizationId={orgId} />
       </div>
     );
   }
-  if (!labels) return <p>Loading…</p>;
+  if (!labels) return <p>Loadingâ€¦</p>;
 
   return (
     <div style={{ maxWidth: 640 }}>
@@ -1157,7 +1042,7 @@ export default function OrganizationSettingsPage() {
           />
         </label>
         <button onClick={submit} disabled={saving}>
-          {saving ? "Saving…" : "Save labels"}
+          {saving ? "Savingâ€¦" : "Save labels"}
         </button>
         {saved && <p style={{ color: "var(--frost)" }}>Saved.</p>}
       </div>
@@ -1177,7 +1062,7 @@ export default function OrganizationSettingsPage() {
             />
             <span className="text-muted">years</span>
             <button className="btn-primary" onClick={submitRetention} disabled={savingRetention}>
-              {savingRetention ? "Saving…" : "Save"}
+              {savingRetention ? "Savingâ€¦" : "Save"}
             </button>
             {retentionSaved && <span style={{ color: "var(--frost)" }}>Saved.</span>}
           </div>
@@ -1195,7 +1080,7 @@ export default function OrganizationSettingsPage() {
               <option value="HARD_BLOCK">Hard block</option>
             </select>
             <button className="btn-primary" onClick={submitGatePolicy} disabled={savingGatePolicy}>
-              {savingGatePolicy ? "Saving…" : "Save"}
+              {savingGatePolicy ? "Savingâ€¦" : "Save"}
             </button>
             {gatePolicySaved && <span style={{ color: "var(--frost)" }}>Saved.</span>}
           </div>
@@ -1216,12 +1101,12 @@ export default function OrganizationSettingsPage() {
             <label>
               Slack webhook URL{" "}
               <span style={{ color: "var(--muted-dim)" }}>
-                {slackWebhookConfigured ? "(configured — enter a new URL to replace it)" : "(not configured)"}
+                {slackWebhookConfigured ? "(configured â€” enter a new URL to replace it)" : "(not configured)"}
               </span>
               <input
                 value={slackWebhookInput}
                 onChange={(e) => setSlackWebhookInput(e.target.value)}
-                placeholder="https://hooks.slack.com/services/…"
+                placeholder="https://hooks.slack.com/services/â€¦"
                 style={{ width: "100%" }}
               />
             </label>
@@ -1252,14 +1137,14 @@ export default function OrganizationSettingsPage() {
             </label>
             <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <button className="btn-primary" onClick={submitDigest} disabled={savingDigest}>
-                {savingDigest ? "Saving…" : "Save"}
+                {savingDigest ? "Savingâ€¦" : "Save"}
               </button>
               {digestSaved && <span style={{ color: "var(--frost)" }}>Saved.</span>}
             </div>
             {slackWebhookConfigured && (
               <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
                 <button className="btn-secondary" onClick={sendTestDigest} disabled={sendingTestDigest}>
-                  {sendingTestDigest ? "Sending…" : "Send now"}
+                  {sendingTestDigest ? "Sendingâ€¦" : "Send now"}
                 </button>
                 {testDigestResult && <span className="text-muted" style={{ fontSize: 12 }}>{testDigestResult}</span>}
               </div>

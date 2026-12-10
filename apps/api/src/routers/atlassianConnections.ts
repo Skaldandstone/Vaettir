@@ -1,3 +1,4 @@
+import { hasProjectAdministration } from "../services/projectAdministration.js";
 import { z } from "@vaettir/core/dist/validation.js";
 import { router, protectedProcedure, requireProjectAccess } from "../trpc.js";
 import { atlassianApplication, atlassianProduct } from "../services/atlassianOAuth.js";
@@ -8,7 +9,7 @@ export const atlassianConnectionsRouter=router({
   capabilities:protectedProcedure.input(project).query(async({ctx,input})=>{
     const {project,membership}=await requireProjectAccess(ctx,input.projectId);
     const human=!!ctx.authenticatedClerkSubject&&ctx.authenticatedClerkSubject===ctx.user.clerkUserId&&!ctx.authenticatedApiKeyId;
-    return {available:!!atlassianApplication()&&atlassianStorageReady(),canConnect:human&&membership.seatType==="FULL"&&["OWNER","ADMIN","EDITOR"].includes(membership.role),organizationId:project.organizationId,clerkActorId:human?ctx.authenticatedClerkSubject:null};
+    return {available:!!atlassianApplication()&&atlassianStorageReady(),canConnect:human&&await hasProjectAdministration(ctx.prisma,input.projectId,membership),organizationId:project.organizationId,clerkActorId:human?ctx.authenticatedClerkSubject:null};
   }),
   mine:protectedProcedure.input(project.extend({product:atlassianProduct})).query(async({ctx,input})=>{
     await requireProjectAccess(ctx,input.projectId,"EDITOR");

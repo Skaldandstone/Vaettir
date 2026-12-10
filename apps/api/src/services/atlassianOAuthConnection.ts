@@ -1,3 +1,4 @@
+import { assertProjectAdministrator } from "./projectAdministration.js";
 import { randomUUID } from "node:crypto";
 import { TRPCError } from "@trpc/server";
 import { Prisma, type PrismaClient, type AtlassianOAuthConnection } from "@vaettir/db";
@@ -34,6 +35,7 @@ export async function lockAtlassianScope(tx:Prisma.TransactionClient,ctx:Context
 export async function lockStoredAtlassianScope(tx:Prisma.TransactionClient,scope:Scope) {
   await lockCaseFieldProject(tx,scope.actorId,scope.projectId);
   await lockCurrentCaseFieldActor(tx,scope.actorId,{clerkActorId:scope.clerkActorId});
+  await assertProjectAdministrator(tx,scope.projectId,scope.organizationId,scope.actorId);
   const project=await tx.project.findUniqueOrThrow({where:{id:scope.projectId},select:{organizationId:true}});
   if(project.organizationId!==scope.organizationId)throw denied();
 }

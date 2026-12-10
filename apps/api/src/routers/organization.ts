@@ -914,6 +914,11 @@ export const organizationRouter = router({
             where: { id: input.membershipId },
             include: { organization: { include: { planTier: true } } },
           });
+          if (membership.role === "OWNER" || input.role === "OWNER") {
+            if (ctx.authenticatedApiKeyId) throw new TRPCError({ code: "FORBIDDEN", message: "Sign in as an Owner to change ownership." });
+            const actor = await tx.membership.findUnique({ where: { organizationId_userId: { organizationId: target.organizationId, userId: ctx.user.id } } });
+            if (actor?.role !== "OWNER") throw new TRPCError({ code: "FORBIDDEN", message: "Only an Owner can change ownership." });
+          }
           if (input.seatType === "READ_ONLY" && input.role !== "VIEWER") {
             throw new TRPCError({
               code: "BAD_REQUEST",
@@ -954,6 +959,7 @@ export const organizationRouter = router({
             }
           }
 
+          if (membership.role !== input.role || input.seatType !== "FULL") await tx.projectAdministrator.deleteMany({ where: { membershipId: input.membershipId } });
           return tx.membership.update({
             where: { id: input.membershipId },
             data: { role: input.role, seatType: input.seatType },
@@ -976,23 +982,19 @@ export const organizationRouter = router({
       });
       requireOrgRole(ctx, membership.organizationId, "ADMIN");
 
-      if (membership.role === "OWNER") {
-        const otherOwners = await ctx.prisma.membership.count({
-          where: {
-            organizationId: membership.organizationId,
-            role: "OWNER",
-            id: { not: membership.id },
-          },
-        });
-        if (otherOwners === 0) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "An organization must have at least one Owner",
-          });
+      await ctx.prisma.$transaction(async tx => {
+        await lockActiveOrganization(tx, membership.organizationId);
+        await requireTransactionAdmin(tx, membership.organizationId, ctx.user.id);
+        const target = await tx.membership.findUniqueOrThrow({ where: { id: input.membershipId } });
+        if (target.role === "OWNER") {
+          if (ctx.authenticatedApiKeyId) throw new TRPCError({ code: "FORBIDDEN", message: "Sign in as an Owner to change ownership." });
+          const actor = await tx.membership.findUnique({ where: { organizationId_userId: { organizationId: membership.organizationId, userId: ctx.user.id } } });
+          if (actor?.role !== "OWNER") throw new TRPCError({ code: "FORBIDDEN", message: "Only an Owner can remove another Owner." });
+          if (await tx.membership.count({ where: { organizationId: membership.organizationId, role: "OWNER", id: { not: target.id } } }) === 0)
+            throw new TRPCError({ code: "BAD_REQUEST", message: "An organization must have at least one Owner" });
         }
-      }
-
-      await ctx.prisma.membership.delete({ where: { id: input.membershipId } });
+        await tx.membership.delete({ where: { id: input.membershipId } });
+      });
       void syncBillingSeatQuantity(ctx.prisma, membership.organizationId).catch(
         () => undefined,
       );
@@ -1496,7 +1498,7 @@ export const organizationRouter = router({
       }),
     )
     .query(async ({ ctx, input }) => {
-      requireOrgRole(ctx, input.organizationId);
+      requireOrgRole(ctx, input.organizationId, "ADMIN");
       const organization = await ctx.prisma.organization.findUniqueOrThrow({
         where: { id: input.organizationId },
         select: {
@@ -1662,69 +1664,78 @@ export const organizationRouter = router({
     .output(z.object({ id: z.string() }))
     .mutation(async ({ ctx, input }) => {
       requireOrgRole(ctx, input.organizationId, "ADMIN");
+      return ctx.prisma.$transaction(async (tx) => {
+        await lockActiveOrganization(tx, input.organizationId);
+        await requireTransactionAdmin(tx, input.organizationId, ctx.user.id);
 
-      const memberships = await ctx.prisma.membership.findMany({
-        where: { organizationId: input.organizationId },
-        include: { user: { select: { email: true } } },
-      });
-      const byId = new Map(memberships.map((m) => [m.id, m]));
-      const decisionIds = new Set(input.decisions.map((d) => d.membershipId));
-      if (
-        decisionIds.size !== input.decisions.length ||
-        decisionIds.size !== memberships.length ||
-        memberships.some((m) => !decisionIds.has(m.id))
-      ) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message:
-            "A review must cover every current member exactly once, with no omissions or duplicates",
+        const memberships = await tx.membership.findMany({
+          where: { organizationId: input.organizationId },
+          include: { user: { select: { email: true } } },
         });
-      }
+        const byId = new Map(memberships.map((m) => [m.id, m]));
+        const decisionIds = new Set(input.decisions.map((d) => d.membershipId));
+        if (
+          decisionIds.size !== input.decisions.length ||
+          decisionIds.size !== memberships.length ||
+          memberships.some((m) => !decisionIds.has(m.id))
+        ) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "A review must cover every current member exactly once, with no omissions or duplicates",
+          });
+        }
 
-      const revokedIds = input.decisions
-        .filter((d) => d.decision === "REVOKED")
-        .map((d) => d.membershipId);
-      const remainingOwners = memberships.filter(
-        (m) => m.role === "OWNER" && !revokedIds.includes(m.id),
-      ).length;
-      if (
-        memberships.some((m) => m.role === "OWNER") &&
-        remainingOwners === 0
-      ) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message:
-            "An organization must have at least one Owner - can't revoke every Owner in the same review",
-        });
-      }
+        const revokedIds = input.decisions
+          .filter((d) => d.decision === "REVOKED")
+          .map((d) => d.membershipId);
+        if (memberships.some((m) => m.role === "OWNER" && revokedIds.includes(m.id))) {
+          if (ctx.authenticatedApiKeyId) throw new TRPCError({ code: "FORBIDDEN", message: "Sign in as an Owner to change ownership." });
+          const actor = memberships.find((m) => m.userId === ctx.user.id);
+          if (actor?.role !== "OWNER") throw new TRPCError({ code: "FORBIDDEN", message: "Only an Owner can remove another Owner." });
+        }
+        const remainingOwners = memberships.filter(
+          (m) => m.role === "OWNER" && !revokedIds.includes(m.id),
+        ).length;
+        if (
+          memberships.some((m) => m.role === "OWNER") &&
+          remainingOwners === 0
+        ) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message:
+              "An organization must have at least one Owner - can't revoke every Owner in the same review",
+          });
+        }
 
-      const review = await ctx.prisma.accessReview.create({
-        data: {
-          organizationId: input.organizationId,
-          period: input.period,
-          performedById: ctx.user.id,
-          entries: {
-            create: input.decisions.map((d) => {
-              const m = byId.get(d.membershipId)!;
-              return {
-                userId: m.userId,
-                userEmail: m.user.email,
-                role: m.role,
-                seatType: m.seatType,
-                decision: d.decision,
-                note: d.note,
-              };
-            }),
+        const review = await tx.accessReview.create({
+          data: {
+            organizationId: input.organizationId,
+            period: input.period,
+            performedById: ctx.user.id,
+            entries: {
+              create: input.decisions.map((d) => {
+                const m = byId.get(d.membershipId)!;
+                return {
+                  userId: m.userId,
+                  userEmail: m.user.email,
+                  role: m.role,
+                  seatType: m.seatType,
+                  decision: d.decision,
+                  note: d.note,
+                };
+              }),
+            },
           },
-        },
-      });
-
-      if (revokedIds.length > 0) {
-        await ctx.prisma.membership.deleteMany({
-          where: { id: { in: revokedIds } },
         });
-      }
 
-      return { id: review.id };
+        if (revokedIds.length > 0) {
+          await tx.membership.deleteMany({
+            where: { id: { in: revokedIds }, organizationId: input.organizationId },
+          });
+        }
+
+        return { id: review.id };
+      });
     }),
 });

@@ -48,6 +48,18 @@ describe("durable native project connection on owned PostgreSQL", () => {
     return { requestToken: new URL(issued.connectionUrl).searchParams.get("request")!, expectedClerkActorId: tag,
       organizationId: orgId, projectId, approveConnection: true as const };
   }
+  it("limits project-admin choices to the current workspace and assigned projects", async () => {
+    const tier = await prisma.planTier.findUniqueOrThrow({ where: { key: "free" } });
+    const foreignOrg = await prisma.organization.create({ data: { slug: `${tag}-other`, name: "Other synthetic workspace", planTierId: tier.id } });
+    const foreignProject = await prisma.project.create({ data: { organizationId: foreignOrg.id, name: "Foreign synthetic project", slug: "foreign" } });
+    const projectAdmin = await prisma.user.create({ data: { email: `${tag}-project-admin@example.invalid`, clerkUserId: `${tag}-project-admin`, memberships: { create: [{ organizationId: orgId, role: "EDITOR", seatType: "FULL" }, { organizationId: foreignOrg.id, role: "EDITOR", seatType: "FULL" }] } }, include: { memberships: true } });
+    for (const member of projectAdmin.memberships) await prisma.projectAdministrator.create({ data: { projectId: member.organizationId === orgId ? projects[0]! : foreignProject.id, organizationId: member.organizationId, membershipId: member.id, grantedById: user.id } });
+    const scoped = atlassianQualityRouter.createCaller({ prisma, user: projectAdmin, authenticatedClerkSubject: projectAdmin.clerkUserId, workspaceOrganizationId: orgId });
+    const issued = input();
+    const choices = await scoped.connectionOptions({ requestToken: issued.requestToken, expectedClerkActorId: projectAdmin.clerkUserId });
+    expect(choices.organizations.map(o => o.id)).toEqual([orgId]);
+    expect(choices.projects.map(p => p.id)).toEqual([projects[0]]);
+  });
   it("serializes simultaneous identical saves and refuses a competing project for the consumed nonce", async () => {
     const value = input();
     const replies = await Promise.all([caller.connectProject(value), caller.connectProject(value)]);

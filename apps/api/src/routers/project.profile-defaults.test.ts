@@ -10,9 +10,9 @@ const saved = {
   executionSources: ["Manual"], experience: { retained: "exact synthetic metadata" },
   futureField: { value: ["keep", false] },
 };
-function fixture(role = "EDITOR", count = 1) {
+function fixture(role = "ADMIN", count = 1) {
   const result = { id: "project-a", name: "Synthetic project", slug: "synthetic-project" };
-  const db = { project: {
+  const db = { organization: { findUnique: vi.fn().mockResolvedValue({ suspendedAt: null }) }, project: {
     findUnique: vi.fn(async (args: { where: { id?: string }; select?: unknown }) => args.where.id ? { ...result, organizationId: "org-a", qualityProfile: saved } : null),
     create: vi.fn(async () => result),
     updateMany: vi.fn(async () => ({ count })),
@@ -52,7 +52,7 @@ describe("project profile omission contracts through the actual router; mocked D
     const invalid = fixture();
     await expect(invalid.caller.update({ ...update, qualityProfile: { experience: {} } } as never)).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(invalid.db.project.updateMany).not.toHaveBeenCalled();
-    const raced = fixture("EDITOR", 0);
+    const raced = fixture("ADMIN", 0);
     await expect(raced.caller.update({ ...update, qualityProfile: { objective: "Changed" } })).rejects.toMatchObject({ code: "CONFLICT" });
   });
 });

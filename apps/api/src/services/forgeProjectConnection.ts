@@ -47,11 +47,13 @@ async function access(ctx: Actor, value: z.infer<typeof forgeProjectConnectionIn
  * case, report, repository, architecture or credential content is read here. */
 export async function forgeConnectionOptions(ctx: Actor, value: z.infer<typeof forgeConnectionOptionsInput>) {
   const user = await human(ctx, value.expectedClerkActorId), pending = request(value.requestToken);
-  const ids = user.memberships.filter(m => ["OWNER", "ADMIN"].includes(m.role) && m.seatType === "FULL").map(m => m.organizationId);
+  const accountIds = user.memberships.filter(m => ["OWNER", "ADMIN"].includes(m.role) && m.seatType === "FULL").map(m => m.organizationId);
+  const assigned = await ctx.prisma.projectAdministrator.findMany({ where: { membership: { userId: user.id, role: "EDITOR", seatType: "FULL", organizationId: { in: user.memberships.map(m => m.organizationId) } } }, select: { projectId: true, organizationId: true } });
+  const ids = [...new Set([...accountIds, ...assigned.map(p => p.organizationId)])];
   if (value.organizationId && !ids.includes(value.organizationId)) throw new TRPCError({ code: "FORBIDDEN" });
   const organizations = await ctx.prisma.organization.findMany({ where: { id: { in: ids }, suspendedAt: null }, select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] });
   const selected = organizations.filter(o => !value.organizationId || o.id === value.organizationId).map(o => o.id);
-  const rows = await ctx.prisma.project.findMany({ where: { organizationId: { in: selected }, ...(value.search ? { name: { contains: value.search, mode: "insensitive" as const } } : {}) },
+  const rows = await ctx.prisma.project.findMany({ where: { organizationId: { in: selected }, OR: [{ organizationId: { in: accountIds } }, { id: { in: assigned.map(p => p.projectId) } }], ...(value.search ? { name: { contains: value.search, mode: "insensitive" as const } } : {}) },
     select: { id: true, name: true, organizationId: true }, orderBy: [{ name: "asc" }, { id: "asc" }], take: 101 });
   return { actorClerkUserId: ctx.authenticatedClerkSubject!, requestDigest: forgeConnectionDigest(value.requestToken),
     binding: pending.binding, targetLabel: pending.targetLabel, expiresAt: new Date(pending.expiresAt).toISOString(),

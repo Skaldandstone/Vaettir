@@ -1,3 +1,4 @@
+import { assertProjectAdministrator, hasProjectAdministration } from "../services/projectAdministration.js";
 import { z } from "@vaettir/core/dist/validation.js";
 import {TRPCError} from "@trpc/server";
 import {Prisma} from "@vaettir/db";
@@ -17,10 +18,11 @@ async function editor(ctx:Context,projectId:string){
   if(access.membership.seatType!=="FULL")throw new TRPCError({code:"FORBIDDEN",message:"A full editor seat is required."});
   return access;
 }
-async function liveEditor(tx:Prisma.TransactionClient,orgId:string,actorId:string){
+async function liveEditor(tx:Prisma.TransactionClient,orgId:string,actorId:string,projectId?:string){
   const orgs=await tx.$queryRaw<Array<{suspendedAt:Date|null}>>`SELECT "suspendedAt" FROM "Organization" WHERE id=${orgId} FOR UPDATE`;
   await tx.$queryRaw`SELECT id FROM "Membership" WHERE "organizationId"=${orgId} AND "userId"=${actorId} FOR UPDATE`;
   const member=await tx.membership.findUnique({where:{organizationId_userId:{organizationId:orgId,userId:actorId}}});
+  if (projectId) await assertProjectAdministrator(tx,projectId,orgId,actorId);
   if(!orgs[0]||orgs[0].suspendedAt||!member||member.seatType!=="FULL"||!["OWNER","ADMIN","EDITOR"].includes(member.role))throw new TRPCError({code:"FORBIDDEN",message:"Workspace access changed. Refresh before connecting."});
 }
 async function own(ctx:Context,id:string){
@@ -39,7 +41,7 @@ const unavailable=()=>new TRPCError({code:"PRECONDITION_FAILED",message:"Secure 
 export const linearConnectionsRouter=router({
   capabilities:protectedProcedure.input(projectInput).query(async({ctx,input})=>{
     const {membership}=await requireProjectAccess(ctx,input.projectId);
-    return {credentialStorageReady:storageReady(),tokenImplemented:true,oauthAvailable:false,issueImportAvailable:false,canConnect:membership.seatType==="FULL"&&["OWNER","ADMIN","EDITOR"].includes(membership.role)};
+    return {credentialStorageReady:storageReady(),tokenImplemented:true,oauthAvailable:false,issueImportAvailable:false,canConnect:await hasProjectAdministration(ctx.prisma,input.projectId,membership)};
   }),
   mine:protectedProcedure.input(projectInput).query(async({ctx,input})=>{
     await editor(ctx,input.projectId);
@@ -79,7 +81,7 @@ export const linearConnectionsRouter=router({
     const row=await own(ctx,input.id);verified(row);
     const prior=catalogSchema.parse(row.catalog);
     if(input.after&&!prior.cursors.includes(input.after))throw new TRPCError({code:"BAD_REQUEST",message:"Use the next page from this verified list."});
-    await ctx.prisma.$transaction(tx=>liveEditor(tx,row.organizationId,ctx.user.id));
+    await ctx.prisma.$transaction(tx=>liveEditor(tx,row.organizationId,ctx.user.id,row.projectId));
     let result;
     try{result=await listLinearProjects(decrypt(row.encryptedToken),input.after);}catch{throw new TRPCError({code:"BAD_REQUEST",message:"Linear metadata is unavailable. Previously approved scope is retained."});}
     if(result.workspace.id!==prior.workspace.id||result.account.id!==prior.account.id)throw new TRPCError({code:"PRECONDITION_FAILED",message:"Linear account or workspace changed. Verify access again."});
@@ -96,7 +98,7 @@ export const linearConnectionsRouter=router({
     // An unoffered continuation must not remain valid for direct API callers.
     const catalog=catalogSchema.parse({workspace:result.workspace,account:result.account,projects:[...projects.values()],cursors:bounded?[...cursors].filter(c=>c!==result.nextCursor):[...cursors]});
     const updated=await ctx.prisma.$transaction(async tx=>{
-      await liveEditor(tx,row.organizationId,ctx.user.id);
+      await liveEditor(tx,row.organizationId,ctx.user.id,row.projectId);
       await tx.$queryRaw`SELECT id FROM "TicketSourceConnection" WHERE id=${row.id} FOR UPDATE`;
       const current=await tx.ticketSourceConnection.findUniqueOrThrow({where:{id:row.id}});verified(current);
       if(current.version!==row.version)throw new TRPCError({code:"CONFLICT",message:"Linear choices changed. Refresh and review again."});
@@ -109,7 +111,7 @@ export const linearConnectionsRouter=router({
     const ids=[...new Set(input.projectIds)].sort();
     const hash=hashOAuthState(JSON.stringify([input.version,ids]));
     return ctx.prisma.$transaction(async tx=>{
-      await liveEditor(tx,row.organizationId,ctx.user.id);
+      await liveEditor(tx,row.organizationId,ctx.user.id,row.projectId);
       await tx.$queryRaw`SELECT id FROM "TicketSourceConnection" WHERE id=${row.id} FOR UPDATE`;
       const current=await tx.ticketSourceConnection.findUniqueOrThrow({where:{id:row.id}});
       const receipts=receiptsSchema.parse(current.approvalReceipts);
@@ -133,7 +135,7 @@ export const linearConnectionsRouter=router({
   forget:protectedProcedure.input(z.object({id:z.string(),confirmed:z.literal(true)})).mutation(async({ctx,input})=>{
     const row=await own(ctx,input.id);
     await ctx.prisma.$transaction(async tx=>{
-      await liveEditor(tx,row.organizationId,ctx.user.id);
+      await liveEditor(tx,row.organizationId,ctx.user.id,row.projectId);
       await tx.ticketSourceConnection.update({where:{id:row.id},data:{status:"DISCONNECTED",encryptedToken:Prisma.DbNull,tokenExpiresAt:null,version:{increment:1}}});
     });
     return {removed:true,providerRevocationRequired:true};

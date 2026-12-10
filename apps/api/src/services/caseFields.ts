@@ -1,3 +1,4 @@
+import { hasProjectAdministration } from "./projectAdministration.js";
 import { TRPCError } from "@trpc/server";
 import { Prisma, type PrismaClient } from "@vaettir/db";
 import { z } from "@vaettir/core/dist/validation.js";
@@ -117,7 +118,7 @@ export async function readCaseFieldState(
     where: {
       organizationId_userId: { organizationId: project.organizationId, userId },
     },
-    select: { role: true, seatType: true },
+    select: { id: true, role: true, seatType: true },
   });
   const tc = caseId
     ? await tx.testCase.findFirst({
@@ -161,7 +162,7 @@ export async function readCaseFieldState(
     problems: validateCaseFieldValues(schema, values, values),
     canConfigure:
       membership.seatType === "FULL" &&
-      ["OWNER", "ADMIN"].includes(membership.role),
+      await hasProjectAdministration(tx, projectId, membership),
     canEdit:
       membership.seatType === "FULL" &&
       ["OWNER", "ADMIN", "EDITOR"].includes(membership.role),

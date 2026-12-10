@@ -1,3 +1,4 @@
+import { projectConnectionsRouter } from "./routers/projectConnections.js";
 import { reportWorkflowsRouter } from "./routers/reportWorkflows.js";
 import { atlassianConnectionsRouter } from "./routers/atlassianConnections.js";
 import { router } from "./trpc.js";
@@ -153,6 +154,7 @@ export const appRouter = router({
   agent: agentRouter,
   organization: organizationRouter,
   project: projectRouter,
+  projectConnections: projectConnectionsRouter,
   requirements: requirementsRouter,
   riskAnalysis: riskAnalysisRouter,
   releases: releasesRouter,
