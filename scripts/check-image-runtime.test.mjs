@@ -8,17 +8,17 @@ import {
 
 test("embedded image libraries require the exact maintained patched trio", () => {
   const versions = {
-    sharp: "0.35.5",
-    vips: "8.18.7",
+    sharp: "0.35.6",
+    vips: "8.18.8",
     xml2: "2.15.4",
-    expat: "2.8.5",
+    expat: "2.11.0",
   };
   verifyImageLibraryVersions(versions);
   for (const [key, old] of Object.entries({
-    sharp: "0.35.4",
-    vips: "8.18.6",
+    sharp: "0.35.5",
+    vips: "8.18.7",
     xml2: "2.15.3",
-    expat: "2.7.3",
+    expat: "2.8.5",
   })) {
     assert.throws(() =>
       verifyImageLibraryVersions({ ...versions, [key]: old }),
@@ -72,10 +72,10 @@ function syntheticPipeline({ badStage = -1, failStage = -1 } = {}) {
     return chain;
   };
   sharp.versions = {
-    sharp: "0.35.5",
-    vips: "8.18.7",
+    sharp: "0.35.6",
+    vips: "8.18.8",
     xml2: "2.15.4",
-    expat: "2.8.5",
+    expat: "2.11.0",
   };
   sharp.cache = () => {};
   return { sharp, timeouts };
@@ -124,6 +124,6 @@ test("standalone retains the actual native version receipt rather than weakening
   assert.match(docker, /pnpm turbo run build --filter=@vaettir\/web\.\.\.[\s\S]*?node scripts\/retain-sharp-version-receipt\.mjs[\s\S]*?FROM[^\n]* AS runtime/);
   const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
   assert.match(ci, /run: pnpm build[\s\S]*?run: node scripts\/retain-sharp-version-receipt\.mjs/);
-  const missingReceiptVersions = { sharp: "0.35.5", vips: "8.18.7" };
+  const missingReceiptVersions = { sharp: "0.35.6", vips: "8.18.8" };
   assert.throws(() => verifyImageLibraryVersions(missingReceiptVersions), /Embedded XML runtime is not patched/);
 });

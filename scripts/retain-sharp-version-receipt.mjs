@@ -17,9 +17,9 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const BUNDLE = "@img/sharp-libvips-linux-x64";
 const MAX = 64 * 1024;
-const NATIVE = "lib/libvips-cpp.so.8.18.7";
+const NATIVE = "lib/libvips-cpp.so.8.18.8";
 const NATIVE_SHA =
-  "4aa73553408c3964071728f4a231a8e86918e39bc49f1fbae75355f7ea933ea9";
+  "b0c697d2c03b0da57649e2243be4b2a42c7f35a28c7fc97dfda94b22c26869cc";
 
 export async function nativeDigest(path, boundary) {
   await checkedPath(path, boundary);
@@ -330,7 +330,7 @@ async function sharpMetadata(entry, boundary) {
   await checkedPath(entry, boundary);
   const path = resolve(dirname(entry), "../package.json");
   const value = await metadata(path, boundary);
-  if (value.name !== "sharp" || value.version !== "0.35.5")
+  if (value.name !== "sharp" || value.version !== "0.35.6")
     throw new Error("Unexpected resolved Sharp package");
   return value;
 }
@@ -407,7 +407,7 @@ export async function retainSharpVersionReceipt({
     source.bundle = JSON.parse(packageBytes.toString("utf8"));
     if (
       source.bundle.name !== BUNDLE ||
-      source.bundle.version !== "1.3.4" ||
+      source.bundle.version !== "1.3.5" ||
       source.bundle.exports?.["./versions"] !== "./versions.json" ||
       source.bundle.exports?.["./package"] !== "./package.json" ||
       source.bundle.exports?.["./binary"] !== `./${NATIVE}`
@@ -451,9 +451,9 @@ export async function retainSharpVersionReceipt({
     const bytes = await boundedRead(sourcePath, source.boundary);
     const versions = JSON.parse(bytes.toString("utf8"));
     if (
-      versions.vips !== "8.18.7" ||
+      versions.vips !== "8.18.8" ||
       versions.xml2 !== "2.15.4" ||
-      versions.expat !== "2.8.5"
+      versions.expat !== "2.11.0"
     )
       throw new Error(
         "Published libvips receipt versions do not match maintained bundle",
@@ -503,7 +503,7 @@ export async function retainSharpVersionReceipt({
       linkCopied,
       native: after,
       package: BUNDLE,
-      version: "1.3.4",
+      version: "1.3.5",
       bytes: bytes.length,
       sha256: createHash("sha256").update(bytes).digest("hex"),
       scope:
