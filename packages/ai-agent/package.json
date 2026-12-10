@@ -13,10 +13,10 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
-    "@babel/parser": "^8.1.3",
-    "@babel/traverse": "^8.1.4",
-    "@babel/types": "^8.1.3",
-    "@sentry/node": "^11.20.0",
+    "@babel/parser": "^8.1.5",
+    "@babel/traverse": "^8.1.5",
+    "@babel/types": "^8.1.5",
+    "@sentry/node": "^11.23.0",
     "@vaettir/core": "workspace:*",
     "zod": "4.6.7"
   },
