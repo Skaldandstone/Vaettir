@@ -19,6 +19,7 @@ export default function AccessReviewPage() {
   const orgId = orgsQuery.data?.[0]?.id;
   const orgName = orgsQuery.data?.[0]?.name ?? "";
   const canAdmin = canAdministerOrganization(orgsQuery.data?.[0]);
+  const isAccountOwner = orgsQuery.data?.[0]?.role === "OWNER";
 
   const membersQuery = trpcReact.organization.listMembers.useQuery(
     { organizationId: orgId! },
@@ -74,6 +75,7 @@ export default function AccessReviewPage() {
   }, [membersQuery.data]);
 
   function setDecision(membershipId: string, decision: Decision | "") {
+    if (decision === "REVOKED" && !isAccountOwner && members.find(m => m.id === membershipId)?.role === "OWNER") return;
     setDecisions((prev) => ({
       ...prev,
       [membershipId]: { decision, note: prev[membershipId]?.note ?? "" },
@@ -203,7 +205,7 @@ export default function AccessReviewPage() {
           Confirm selected
         </button>
         <ActionButton
-          disabled={!selected.length || submitMutation.isPending}
+          disabled={!selected.some(id => members.some(m => m.id === id && (m.role !== "OWNER" || isAccountOwner))) || submitMutation.isPending}
           onClick={() => selected.forEach((id) => setDecision(id, "REVOKED"))}
          tooltip={<>
           Mark selected for revocation
@@ -281,7 +283,7 @@ export default function AccessReviewPage() {
                 >
                   <option value="">Choose decision</option>
                   <option value="CONFIRMED">Confirm access</option>
-                  <option value="REVOKED">Revoke access</option>
+                  {(m.role !== "OWNER" || isAccountOwner) && <option value="REVOKED">Revoke access</option>}
                 </select>
               </td>
               <td style={cellStyle}>
