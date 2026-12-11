@@ -5,6 +5,7 @@ import { z } from "@vaettir/core/dist/validation.js";
 import type { Context } from "../trpc.js";
 import { AI_READ_POLICY_VERSION } from "./aiDisclosureGateway.js";
 import { aiDisclosureDeployment } from "./aiDisclosureDeployment.js";
+import { hasProjectAdministration } from "./projectAdministration.js";
 
 export const aiClassification = z.enum([
   "UNCLASSIFIED",
@@ -100,8 +101,8 @@ export async function lockAiAdmin(
     Array<{ clerkUserId: string }>
   >`SELECT "clerkUserId" FROM "User" WHERE id=${actor.user.id} FOR SHARE`;
   const member = await tx.$queryRaw<
-    Array<{ role: string; seatType: string }>
-  >`SELECT role,"seatType" FROM "Membership" WHERE "organizationId"=${scope.organizationId} AND "userId"=${actor.user.id} FOR UPDATE`;
+    Array<{ id: string; role: string; seatType: string }>
+  >`SELECT id,role,"seatType" FROM "Membership" WHERE "organizationId"=${scope.organizationId} AND "userId"=${actor.user.id} FOR UPDATE`;
   const project = await tx.$queryRaw<
     Array<{ organizationId: string }>
   >`SELECT "organizationId" FROM "Project" WHERE id=${scope.projectId} FOR UPDATE`;
@@ -111,12 +112,12 @@ export async function lockAiAdmin(
     user[0]?.clerkUserId !== actor.authenticatedClerkSubject ||
     !member[0] ||
     member[0].seatType !== "FULL" ||
-    !["OWNER", "ADMIN"].includes(member[0].role) ||
+    !(await hasProjectAdministration(tx, scope.projectId, member[0])) ||
     project[0]?.organizationId !== scope.organizationId
   )
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: "Current signed-in workspace administrator access is required.",
+      message: "Current signed-in project administrator access is required.",
     });
   return { id: actor.user.id, subject: actor.authenticatedClerkSubject };
 }

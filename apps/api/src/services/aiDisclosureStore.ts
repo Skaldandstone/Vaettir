@@ -7,6 +7,7 @@ import type {
 import { aiTransactionOptions } from "./aiDisclosureAdmin.js";
 import { aiDisclosureDeployment } from "./aiDisclosureDeployment.js";
 import { AI_CASE_SCOPE, aiCaseDigest, aiCaseSelection, projectAiCases } from "./aiCaseDisclosure.js";
+import { hasProjectAdministration } from "./projectAdministration.js";
 
 // Persistent policy store: no general API user or session is created for a
 // connection. The grant itself is a dedicated VIEWER-only principal.
@@ -45,8 +46,8 @@ export function createAiDisclosureStore(
                 Array<{ clerkUserId: string }>
               >`SELECT "clerkUserId" FROM "User" WHERE id=${hint.approvedByUserId} FOR SHARE`;
               const members = await tx.$queryRaw<
-                Array<{ role: string; seatType: string }>
-              >`SELECT role,"seatType" FROM "Membership" WHERE "organizationId"=${hint.organizationId} AND "userId"=${hint.approvedByUserId} FOR SHARE`;
+                Array<{ id: string; role: string; seatType: string }>
+              >`SELECT id,role,"seatType" FROM "Membership" WHERE "organizationId"=${hint.organizationId} AND "userId"=${hint.approvedByUserId} FOR SHARE`;
               const projects = await tx.$queryRaw<
                 Array<{ organizationId: string }>
               >`SELECT "organizationId" FROM "Project" WHERE id=${hint.projectId} FOR SHARE`;
@@ -105,7 +106,7 @@ export function createAiDisclosureStore(
                 approvingAdminActive:
                   users[0]?.clerkUserId === grant.approvedClerkSubject &&
                   members[0]?.seatType === "FULL" &&
-                  ["OWNER", "ADMIN"].includes(members[0]?.role ?? ""),
+                  await hasProjectAdministration(tx, hint.projectId, members[0]),
               };
               current = {
                 grant: projected,

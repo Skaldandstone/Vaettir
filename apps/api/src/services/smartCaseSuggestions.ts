@@ -10,6 +10,7 @@ import { folderAncestors, folderPathSchema } from "./caseFolderSchema.js";
 import { testCaseContentRevision } from "./testCaseContentRevision.js";
 import { snapshotTestCaseVersion } from "./testCaseVersion.js";
 import { splitCsvRows } from "./csvFieldMapping.js";
+import { hasProjectAdministration } from "./projectAdministration.js";
 
 export const suggestionScopeSchema = z.object({ projectId: z.string().min(1).max(200), originalOrganizationId: z.string().min(1).max(200), expectedClerkActorId: z.string().min(1).max(200) });
 type Scope = z.infer<typeof suggestionScopeSchema>;
@@ -52,12 +53,12 @@ export async function smartSuggestionConfiguration(db: PrismaClient, actor: stri
   return authorized(db, actor, clerk, scope, async tx => ({ enabled: smartSuggestionsEnabled(scope.projectId), ...await analysisPermission(tx, actor, scope) }));
 }
 async function analysisPermission(tx: Prisma.TransactionClient, actor: string, scope: Scope) {
-  const member = await tx.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: scope.originalOrganizationId, userId: actor } }, select: { role: true } });
+  const member = await tx.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: scope.originalOrganizationId, userId: actor } }, select: { id: true, role: true, seatType: true } });
   const policy = await tx.aiDisclosurePolicy.findUnique({ where: { projectId: scope.projectId }, select: { organizationId: true, classification: true, version: true } });
-  const customerAdmin = member.role === "OWNER" || member.role === "ADMIN";
+  const customerAdmin = await hasProjectAdministration(tx, scope.projectId, member);
   const classified = policy?.organizationId === scope.originalOrganizationId && ["SYNTHETIC", "CUSTOMER_PROPRIETARY"].includes(policy.classification);
   return { canAnalyze: customerAdmin && Boolean(classified), policyVersion: policy?.version ?? 0,
-    reason: !customerAdmin ? "A full-seat Owner or Admin must approve sending project content for AI analysis."
+    reason: !customerAdmin ? "A full-seat Account Owner, Account Admin or Project Admin must approve AI analysis."
       : !classified ? "Review the project's classification in AI sharing first. Unclassified and regulated projects cannot use this analysis. A classification label does not scan or redact the content." : null };
 }
 async function authorizeAnalysis(db: PrismaClient, actor: string, clerk: string | null | undefined, scope: Scope & { expectedPolicyVersion: number }) {

@@ -34,6 +34,18 @@ async function fixture() {
 }
 describe.skipIf(!isolated)("selected-case durable approval on isolated PostgreSQL", () => {
   afterAll(async () => { await prisma.$disconnect(); });
+  it("lets a project admin preview and approve selected cases, then withdraws access when their assignment ends", async () => {
+    const f = await fixture();
+    const member = f.user.memberships[0]!;
+    await prisma.membership.update({ where: { id: member.id }, data: { role: "EDITOR" } });
+    await prisma.projectAdministrator.create({ data: { ...f.scope, membershipId: member.id, grantedById: f.user.id } });
+    const preview = await previewAiCases(f.actor, f.previewInput);
+    const issued = await issueAiCaseGrant(f.actor, { ...f.input, previewDigest: preview.digest });
+    expect((await readAiApprovedCases(f.store, issued.token!, f.project.id)).snapshot.cases).toHaveLength(1);
+    await prisma.projectAdministrator.delete({ where: { projectId_membershipId: { projectId: f.project.id, membershipId: member.id } } });
+    await expect(readAiApprovedCases(f.store, issued.token!, f.project.id)).rejects.toThrow();
+    await expect(previewAiCases(f.actor, f.previewInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
   it("releases the exact projection and persists metadata, never a second content copy", async () => {
     const f = await fixture(), grant = await issueAiCaseGrant(f.actor, f.input);
     const result = await readAiApprovedCases(f.store, grant.token!, f.project.id);

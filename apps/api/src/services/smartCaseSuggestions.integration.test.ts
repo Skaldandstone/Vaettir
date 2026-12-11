@@ -3,9 +3,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { prisma } from "@vaettir/db";
 const model = vi.hoisted(() => vi.fn());
 const legacy = vi.hoisted(() => vi.fn());
-vi.mock("@vaettir/ai-agent", async () => ({ ...await vi.importActual<typeof import("@vaettir/ai-agent")>("@vaettir/ai-agent"), suggestCaseOrganization: model, recommendImportTypes: legacy }));
+const mapping = vi.hoisted(() => vi.fn(async () => [{ field: "title", column: "Title", confidence: "HIGH", reason: "Case title" }]));
+vi.mock("@vaettir/ai-agent", async () => ({ ...await vi.importActual<typeof import("@vaettir/ai-agent")>("@vaettir/ai-agent"), suggestCaseOrganization: model, suggestImportColumns: mapping, recommendImportTypes: legacy }));
 import { appRouter } from "../router.js";
-import { applySmartRecommendations, smartRecommendations, smartSuggestionConfiguration, smartSuggestionsEnabled } from "./smartCaseSuggestions.js";
+import { applySmartRecommendations, smartMapping, smartRecommendations, smartSuggestionConfiguration, smartSuggestionsEnabled } from "./smartCaseSuggestions.js";
 const run = `smart-review-${randomUUID()}`;
 let orgId: string | undefined, userId: string | undefined, projectId: string | undefined;
 const caseIds: string[] = [];
@@ -70,9 +71,32 @@ describe("reviewed organization suggestions on real PostgreSQL", () => {
     await expect(review()).rejects.toThrow("classification changed");
     await prisma.aiDisclosurePolicy.update({ where: { projectId }, data: { version: 1 } });
     await prisma.membership.update({ where: { organizationId_userId: { organizationId: orgId!, userId: userId! } }, data: { role: "EDITOR" } });
-    await expect(review()).rejects.toThrow("Owner or Admin");
+    await expect(review()).rejects.toThrow("Account Owner, Account Admin or Project Admin");
     await prisma.membership.update({ where: { organizationId_userId: { organizationId: orgId!, userId: userId! } }, data: { role: "OWNER" } });
     expect(model.mock.calls.length).toBe(calls);
+  });
+  it("admits a full-seat project admin for suggestions and mappings only in the assigned project", async () => {
+    const member = await prisma.membership.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: orgId!, userId: userId! } } });
+    const sibling = await prisma.project.create({ data: { organizationId: orgId!, name: "Synthetic unassigned", slug: randomUUID() } });
+    await prisma.membership.update({ where: { id: member.id }, data: { role: "EDITOR" } });
+    await prisma.projectAdministrator.create({ data: { projectId: projectId!, organizationId: orgId!, membershipId: member.id, grantedById: userId! } });
+    try {
+      expect(await smartSuggestionConfiguration(prisma, userId!, clerk, scope())).toMatchObject({ canAnalyze: true });
+      expect(await smartMapping(prisma, userId!, clerk, { ...scope(), approved: true, requestId: randomUUID(), csvText: "Title\nSynthetic case" })).toMatchObject({ mappings: [{ field: "title", column: "Title" }] });
+      const before = await prisma.testCase.findUniqueOrThrow({ where: { id: caseIds[0] } });
+      expect((await review()).before[0]!.id).toBe(caseIds[0]);
+      expect(await prisma.testCase.findUniqueOrThrow({ where: { id: caseIds[0] } })).toEqual(before);
+      expect(await smartSuggestionConfiguration(prisma, userId!, clerk, { ...scope(), projectId: sibling.id })).toMatchObject({ canAnalyze: false });
+      await prisma.projectAdministrator.delete({ where: { projectId_membershipId: { projectId: projectId!, membershipId: member.id } } });
+      await expect(review()).rejects.toMatchObject({ code: "FORBIDDEN" });
+      const calls = mapping.mock.calls.length;
+      await expect(smartMapping(prisma, userId!, clerk, { ...scope(), approved: true, requestId: randomUUID(), csvText: "Title\nSynthetic case" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(mapping.mock.calls.length).toBe(calls);
+    } finally {
+      await prisma.projectAdministrator.deleteMany({ where: { projectId: projectId! } });
+      await prisma.membership.update({ where: { id: member.id }, data: { role: "OWNER" } });
+      await prisma.project.delete({ where: { id: sibling.id } });
+    }
   });
   it("previews complete selected procedures and existing hierarchy without case or audit writes", async () => {
     const before = await prisma.testCase.findUniqueOrThrow({ where: { id: caseIds[0] } });

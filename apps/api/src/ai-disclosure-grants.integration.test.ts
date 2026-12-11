@@ -104,6 +104,30 @@ describe.skipIf(!isolated)(
       await prisma.$disconnect();
     });
 
+    it("allows project admins to manage only their project's AI access and permanently withdraws their grants on removal", async () => {
+      const f = await fixture(false);
+      const member = f.user.memberships[0]!;
+      await prisma.membership.update({ where: { id: member.id }, data: { role: "EDITOR" } });
+      await expect(readAiSettings(f.actor, f.scope)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      const assignment = { projectId: f.project.id, organizationId: f.org.id, membershipId: member.id, grantedById: f.user.id };
+      await prisma.projectAdministrator.create({ data: assignment });
+      await classifyAiProject(f.actor, { ...f.scope, requestId: randomUUID(), expectedVersion: 0, classification: "SYNTHETIC", attestSynthetic: true });
+      expect(await readAiSettings(f.actor, f.scope)).toMatchObject({ classification: "SYNTHETIC", version: 1 });
+      const sibling = await prisma.project.create({ data: { organizationId: f.org.id, name: "Unassigned", slug: randomUUID() } });
+      for (const projectId of [sibling.id, f.otherProject.id]) {
+        await expect(readAiSettings(f.actor, { ...f.scope, projectId })).rejects.toMatchObject({ code: "FORBIDDEN" });
+      }
+      const issued = await issueAiGrant(f.actor, { ...f.scope, requestId: randomUUID(), expectedPolicyVersion: 1, recipient: "codex", scope: "aggregate_counts", lifetimeDays: 1, approveDisclosure: true });
+      // Admission is checked separately from the small-cohort suppression gate.
+      expect((await f.store.transaction(tx => tx.resolveGrant(createHash("sha256").update(issued.token!).digest("hex"))))?.approvingAdminActive).toBe(true);
+      await prisma.projectAdministrator.delete({ where: { projectId_membershipId: { projectId: f.project.id, membershipId: member.id } } });
+      expect((await prisma.aiDisclosureGrant.findUniqueOrThrow({ where: { id: issued.grantId! } })).revokedAt).not.toBeNull();
+      await prisma.projectAdministrator.create({ data: assignment });
+      await expect(readAiProjectSummary(f.store, issued.token!, f.project.id)).rejects.toThrow("not permitted");
+      await prisma.membership.update({ where: { id: member.id }, data: { seatType: "READ_ONLY" } });
+      await expect(readAiSettings(f.actor, f.scope)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    });
+
     it("starts unclassified and requires a current human admin plus explicit synthetic attestation", async () => {
       const f = await fixture(false);
       expect(await readAiSettings(f.actor, f.scope)).toMatchObject({
