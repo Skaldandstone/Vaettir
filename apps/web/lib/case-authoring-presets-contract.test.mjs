@@ -51,7 +51,7 @@ test("prefill preserves a separate new human draft rather than replacing a case 
     ) || form.includes('mode === "create" && !testCaseId'),
   );
   assert.ok(fields.includes("initial.expectedSchemaHash"));
-  assert.match(fields, /useCaseFieldAccess\(projectId, caseId, active\)/);
+  assert.match(fields, /useCaseFieldAccess\(projectId, caseId, active, "cases.write"\)/);
   const fieldAccess = readFileSync(new URL("./use-case-field-access.ts", import.meta.url), "utf8");
   assert.match(fieldAccess, /enabled: active && authReady/);
   assert.match(fieldAccess, /const fresh =\s*active &&/);

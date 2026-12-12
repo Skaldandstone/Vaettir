@@ -625,7 +625,7 @@ export function RunConfigurationModal({
       <ExecutionPermissionNotice state={access.permissionState} onRetry={access.retryPermissions} />
       {!access.ready || !completion.authorized || !native ? (
         <section role="status">
-          <p>Restore editor access to this workspace to continue. Your draft is retained. <a className="inline-help" href="/guide#runs" target="_blank" rel="noopener noreferrer" title="Open the guide in a new tab">Help</a></p>
+          <p>Restore run access to continue. Your draft is retained. <a className="inline-help" href="/guide#runs" target="_blank" rel="noopener noreferrer" title="Open the guide in a new tab">Help</a></p>
           <ActionButton
             type="button"
             className="btn-secondary"

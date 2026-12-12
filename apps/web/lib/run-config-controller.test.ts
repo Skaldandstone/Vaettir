@@ -619,7 +619,7 @@ describe("actual mounted run configuration synthetic controller", () => {
     revoked.render(); revoked.review();
     revoked.permissions.customExecute = false; revoked.access.canWrite = false; revoked.render();
     expect(revoked.sent).toHaveLength(0);
-    expect(revoked.content).toContain("Private configuration is hidden");
+    expect(revoked.content).toContain("Restore run access to continue");
   });
   it("waits for completed asynchronous ACK verification under scheduler contention without another request or nonce", async () => {
     const h = harness();
@@ -928,7 +928,7 @@ describe("actual mounted run configuration synthetic controller", () => {
     "actual modal refuses %s monitor without publishing configuration or submitting",
     (mode) => {
       const h = harness(mode);
-      expect(h.content).toContain("Restore editor access to this workspace");
+      expect(h.content).toContain("Restore run access to continue");
       expect(h.sent).toHaveLength(0);
       expect(h.ids).toBe(0);
       expect(h.content).not.toContain("Private listener diagnostic");
@@ -963,9 +963,9 @@ describe("actual mounted run configuration synthetic controller", () => {
     await h.flush();
     expect(h.sent).toHaveLength(0);
     expect(h.ids).toBe(0);
-    expect(h.content).toContain("Restore editor access to this workspace");
+    expect(h.content).toContain("Restore run access to continue");
     await h.recheck();
-    expect(h.content).not.toContain("Restore editor access to this workspace");
+    expect(h.content).not.toContain("Restore run access to continue");
     expect(h.button("Start execution record").props.disabled).toBe(true);
   });
   it("SDK loss while recheck awaits metadata rejects the old token even after A returns", async () => {
