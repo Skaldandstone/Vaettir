@@ -22,6 +22,7 @@ import { manualCaseResultsRouter } from "../routers/manualCaseResults.js";
 import { manualStepExecutionReviewRouter } from "../routers/manualStepExecutionReview.js";
 import { manualExecutionRouter } from "../routers/manualExecution.js";
 import { startManualRun } from "./manualRunStart.js";
+import { hardDeleteOrganization,previewOrgHardDelete } from "./orgHardDelete.js";
 import type { Context } from "../trpc.js";
 
 // Do not widen the shared test database admission helper or use its default port.
@@ -261,6 +262,18 @@ describe.skipIf(!admitted)("directory journal on owned PostgreSQL", () => {
       authenticatedClerkSubject: f.user.clerkUserId, workspaceOrganizationId: f.org.id, staff: null } as Context;
     return { ...f, row, ctx, configuration, caller: repositoryConnectionsRouter.createCaller(ctx) };
   }
+  it("counts directory history in explicit workspace erasure and preserves another workspace",async()=>{
+    const f=await localRulesFixture(),other=await localRulesFixture();
+    await publishIdentityDraft(db,f.administrator,{organizationId:f.org.id,expectedDraftRevision:1,expectedPolicyRevision:0});
+    await db.identityProviderBinding.create({data:{organizationId:f.org.id,clerkOrganizationId:`org_${randomUUID()}`,setupEnabled:true}});
+    await f.store.commit(await f.store.reserve(f.target),f.observation);
+    const preview=await previewOrgHardDelete(db,f.org.id);
+    expect(preview.rowCounts).toMatchObject({IdentityDirectoryReceipt:1,IdentityDirectorySubject:1,IdentityDirectoryConnection:1,IdentityProviderBinding:1,IdentityAccessPolicy:1,IdentityAccessDraft:1});
+    const result=await hardDeleteOrganization(db,f.org.id,f.administrator.userId,"Owned synthetic directory erasure verification");
+    expect(result.rowCounts).toMatchObject({IdentityDirectoryReceipt:1,IdentityDirectorySubject:1,IdentityDirectoryConnection:1,IdentityProviderBinding:1,IdentityAccessPolicy:1,IdentityAccessDraft:1});
+    expect(await db.organization.findUnique({where:{id:f.org.id}})).toBeNull();
+    expect(await db.identityDirectorySubject.findUnique({where:{id:other.subject.id}})).not.toBeNull();
+  });
   it("enables only reviewed tenant groups, published roles and project scopes with revision protection",async()=>{
     const f=await localRulesFixture(),clerkOrganizationId=`org_${randomUUID()}`;
     await publishIdentityDraft(db,f.administrator,{organizationId:f.org.id,expectedDraftRevision:1,expectedPolicyRevision:0});
