@@ -282,6 +282,8 @@ describe.skipIf(!admitted)("directory journal on owned PostgreSQL", () => {
       await expect(updateDirectorySettings(db,f.administrator,update,[])).rejects.toMatchObject({code:"PRECONDITION_FAILED"});
       expect(await updateDirectorySettings(db,f.administrator,update,["mapped_group"])).toEqual({revision:3});
       expect(await db.identityDirectoryReceipt.count({where:{subjectId:f.subject.id}})).toBe(0);
+      await db.identityProviderBinding.update({where:{organizationId:f.org.id},data:{setupEnabled:false,revision:{increment:1}}});
+      expect(await db.identityDirectoryConnection.findUniqueOrThrow({where:{id:f.connection.id}})).toMatchObject({enabled:false,revision:4});
     }finally{globalThis.fetch=previousFetch;if(previousKey===undefined)delete process.env.CLERK_SECRET_KEY;else process.env.CLERK_SECRET_KEY=previousKey;if(previousGate===undefined)delete process.env.VAETTIR_IDENTITY_LOCAL_RULES_ORGANIZATIONS;else process.env.VAETTIR_IDENTITY_LOCAL_RULES_ORGANIZATIONS=previousGate;}
   });
   it("reviewed repository projection uses actual SQL isolation, private fields and current action revocation", async () => {

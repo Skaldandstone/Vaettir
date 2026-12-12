@@ -22,3 +22,18 @@ BEGIN
 END; $$;
 CREATE TRIGGER vaettir_directory_native_membership_guard BEFORE INSERT OR UPDATE OF "nativeMembershipId","organizationId","userId"
  ON "IdentityDirectorySubject" FOR EACH ROW EXECUTE FUNCTION vaettir_directory_native_membership_guard();
+
+-- Withdrawing/rebinding the provider must invalidate outstanding observations,
+-- including authorization readers that do not perform provider I/O.
+CREATE FUNCTION vaettir_directory_provider_binding_guard() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+BEGIN
+ IF (NEW."clerkOrganizationId",NEW."setupEnabled",NEW.revision) IS DISTINCT FROM
+    (OLD."clerkOrganizationId",OLD."setupEnabled",OLD.revision) THEN
+  UPDATE "IdentityDirectoryConnection" SET enabled=false,revision=revision+1,
+   "lastSyncError"='Provider binding changed. Review the connection before enabling again.'
+   WHERE "organizationId"=OLD."organizationId";
+ END IF;
+ RETURN NEW;
+END; $$;
+CREATE TRIGGER vaettir_directory_provider_binding_guard AFTER UPDATE OF "clerkOrganizationId","setupEnabled",revision
+ ON "IdentityProviderBinding" FOR EACH ROW EXECUTE FUNCTION vaettir_directory_provider_binding_guard();
