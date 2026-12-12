@@ -18,7 +18,7 @@ import {
 } from "@vaettir/core";
 import { trpcReact } from "@/lib/trpcReact";
 import { useProjectPermissions } from "@/lib/use-project-permissions";
-import { useManualExecutionAccess } from "@/lib/use-manual-execution-access";
+import { useScopedManualExecutionAccess } from "@/lib/use-scoped-manual-execution-access";
 import { useManualRunStartReviewedAccess } from "@/lib/use-manual-run-start-reviewed-access";
 import {
   safeRunStartSDKRead,
@@ -38,6 +38,7 @@ import {
   type ReviewedRunConfiguration,
 } from "@/lib/run-configuration-request";
 import { Modal } from "./Modal";
+import { ExecutionPermissionNotice } from "./ExecutionPermissionNotice";
 import {
   applyRunBulkSelection,
   type RunBulkScope,
@@ -188,9 +189,10 @@ export function RunConfigurationModal({
     configuration: ReviewedRunConfiguration,
   ) => void;
 }) {
-  const { loaded, canEdit, accessError, retryAccess } =
+  const { loaded, canEdit: nativeCanEdit, accessError, retryAccess } =
     useProjectPermissions(projectId);
-  const access = useManualExecutionAccess(projectId);
+  const access = useScopedManualExecutionAccess(projectId);
+  const canEdit = nativeCanEdit || access.canWrite;
   const { isLoaded, isSignedIn, userId, sessionId } = useAuth();
   const utils = trpcReact.useUtils();
   const metadataAdapter = useMemo(
@@ -620,6 +622,7 @@ export function RunConfigurationModal({
       onClose={onClose}
       dismissible={!busy && !refreshing}
     >
+      <ExecutionPermissionNotice state={access.permissionState} onRetry={access.retryPermissions} />
       {!access.ready || !completion.authorized || !native ? (
         <section role="status">
           <p>Restore editor access to this workspace to continue. Your draft is retained. <a className="inline-help" href="/guide#runs" target="_blank" rel="noopener noreferrer" title="Open the guide in a new tab">Help</a></p>

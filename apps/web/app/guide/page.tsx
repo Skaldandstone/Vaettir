@@ -1,6 +1,15 @@
 import Link from "next/link";
 
 const topics = [
+  {id:"directory",label:"Directory",title:"Connect your workspace directory",steps:[
+    "An account admin sets up the provider organization and its Google Workspace SSO and directory connection. Google reads the domain’s users and groups; selecting a group in Vaettir does not narrow that provider access.",
+    "In Settings → Access, create and publish the roles you need. Choose the provider organization, select Find directories, then Connect.",
+    "Choose Review mappings, select each group, role and project scope, then Enable. Vaettir syncs immediately and every five minutes. Sync retries a failed read.",
+    "Directory rules add permissions to existing workspace members. Invitations, native account roles and seats stay under administrator control. No seats are bought or upgraded by sync.",
+    "Each member must have one enabled directory source. Multiple active sources require administrator review before directory permissions can be granted.",
+    "Failed or incomplete reads do not remove people. Directory permissions expire within fifteen minutes without fresh evidence. Removing a native member disables its directory binding and retains the audit history.",
+    "Disable withdraws this directory’s permissions immediately. Independent local access remains. SSO enforcement is a separate decision; enabling directory access does not require everyone to change how they sign in.",
+  ]},
   { id: "permissions", label: "Permissions", title: "Account and project access", steps: [
     "Account admins manage billing, account members, shared provider configuration and account-wide API keys. Only Owners can appoint or remove Owners.",
     "In Project settings, assign project admin access to an existing full-seat Editor. It applies only to that project and does not change their account role.",

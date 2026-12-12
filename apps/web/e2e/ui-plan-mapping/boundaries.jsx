@@ -17,6 +17,7 @@ const controlled = new URLSearchParams(location.search).has("controlled");
 const bulk = new URLSearchParams(location.search).has("bulk");
 const uploadPreviews = [], uploadSaves = [], retainedUploads = new Set();
 let failBulkAck = bulk;
+let standaloneSaveAttempts = 0, analysisAttempts = 0;
 function respondLater(value) {
   if (!controlled) return value;
   return new Promise((resolve, reject) => {
@@ -35,6 +36,9 @@ export function ResponseControls() {
 }
 const reject = () => { throw Error("Provider calls and unrelated writes are forbidden in this fixture"); };
 export const useAuth = () => ({ userId: scope.actorClerkUserId, sessionId: "synthetic-session", isLoaded: true, isSignedIn: true });
+export const useParams = () => ({ projectId: scope.projectId });
+export const useReadOnlySeat = () => false;
+window.Clerk = { loaded: true, session: { id: "synthetic-session", user: { id: scope.actorClerkUserId } } };
 export const useRouter = () => ({ push: value => {
   if (value !== "/projects/synthetic-created/compliance?setup=1") return reject();
   projectRoutes.push(value);
@@ -73,7 +77,7 @@ const uploadHash = input => (input.fileName === "bulk-second.puml" ? "2" : "1").
 const architecturePreview = input => ({
   ...scope, organizationId: scope.organizationId, actorClerkUserId: scope.actorClerkUserId,
   scopeHash: "e".repeat(64), document: bulk ? (uploadPreviews.push(input.fileName), { ...document, fileName: input.fileName, hash: uploadHash(input) }) : document, cases, decisions: [...decisions], results: [], unprocessed: [],
-  canSpend: true, maximumCredits: 12, batchCount: 1, balance: 0,
+  canSpend: !new URLSearchParams(location.search).has("identity"), canMap: localStorage.getItem("mapping-revoked") !== "true", maximumCredits: 12, batchCount: 1, balance: 0,
 });
 export const trpcReact = {
   useUtils: () => ({project:{list:{invalidate:async()=>{}}}}),
@@ -92,6 +96,12 @@ export const trpcReact = {
       ];
     }),
   },
+  identityAccess: { projectActions: query(() => ({ projectId: scope.projectId, organizationId: scope.organizationId, clerkSubject: scope.actorClerkUserId,
+    permissions: localStorage.getItem("plan-revoked") === "true" ? [] : ["plans.write"], policyRevision: 1 })) },
+  testPlans: { types: query(() => []), create: mutation(async input => {
+    if (localStorage.getItem("plan-revoked") === "true") throw { data: { code: "FORBIDDEN" } };
+    localStorage.setItem("manual-plan-created", JSON.stringify(input)); return { id: "created-synthetic-plan", name: input.name };
+  }) },
   organization: { mine: query(() => [{ id: scope.organizationId, name: "Synthetic workspace", role: "OWNER", seatType: "FULL" }]) },
   testPlanGovernance: {
     preview: query(preview),
@@ -133,7 +143,7 @@ export const trpcReact = {
       }};
     }}, update: mutation(reject), delete: mutation(reject),
   },
-  caseFields: { get: query(() => ({ projectId: scope.projectId, caseId: null, readScope: scope, canEdit: true })) },
+  caseFields: { get: query(() => ({ projectId: scope.projectId, caseId: null, readScope: scope, canEdit: new URLSearchParams(location.search).get("screen") !== "manual" })) },
   repositoryIntelligence: {
     projectReleases: query(input => ({ projectId: input.projectId, offset: input.offset, repositories: [], nextOffset: null })),
   },
@@ -142,14 +152,17 @@ export const trpcReact = {
     preview: mutation(architecturePreview),
     openDocument: mutation(() => ({ fileName: document.fileName, content: "@startuml\ncomponent CheckoutAPI\n@enduml" })),
     saveDocument: mutation(input => {
+      standaloneSaveAttempts++;
+      if (new URLSearchParams(location.search).has("identity")) throw Error("Synthetic standalone save permission denied");
       savedSource = true;
       if (!bulk) return { hash: document.hash };
       uploadSaves.push(structuredClone(input)); retainedUploads.add(uploadHash(input));
       if (input.fileName === "bulk-second.puml" && failBulkAck) { failBulkAck = false; throw Error("Synthetic lost save acknowledgement"); }
       return { hash: uploadHash(input) };
     }),
-    analyzeBatch: mutation(reject), saveDraft: mutation(reject),
+    analyzeBatch: mutation(() => { analysisAttempts++; return reject(); }), saveDraft: mutation(reject),
     decide: mutation(input => {
+      if (localStorage.getItem("mapping-revoked") === "true") throw new Error("Synthetic permission revoked");
       sentRequests.push(structuredClone(input));
       if (savedRequests.has(input.requestId)) return respondLater(savedRequests.get(input.requestId));
       savedSource = true;
@@ -162,5 +175,5 @@ export const trpcReact = {
 };
 export function Evidence() {
   const [, refresh] = useState(0);
-  return <details><summary onClick={() => refresh(v => v + 1)}>Synthetic transport evidence</summary><pre data-testid="transport-evidence">{JSON.stringify({ complianceReads, projectCreations, projectRoutes, template, saveCount, decisions, savedSource, sentRequests, uploadPreviews, uploadSaves, retainedUploadCount: retainedUploads.size })}</pre></details>;
+  return <details><summary onClick={() => refresh(v => v + 1)}>Synthetic transport evidence</summary><pre data-testid="transport-evidence">{JSON.stringify({ complianceReads, projectCreations, projectRoutes, template, saveCount, decisions, savedSource, sentRequests, uploadPreviews, uploadSaves, retainedUploadCount: retainedUploads.size, standaloneSaveAttempts, analysisAttempts })}</pre></details>;
 }

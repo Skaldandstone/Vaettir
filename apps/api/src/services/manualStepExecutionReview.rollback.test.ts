@@ -629,8 +629,9 @@ describe("actual reviewed step service fresh rollback attempts; mocked native bo
     ).toHaveLength(1);
     expect(body.match(/reviewedStepRequestHash\(input\)/g)).toHaveLength(1);
     expect(body).toContain(
-      "actor = freezeReviewedStepValue({ id: actor.id, clerkUserId: actor.clerkUserId })",
+      "actor = freezeReviewedStepValue({ id: actor.id, clerkUserId: actor.clerkUserId,",
     );
+    expect(body).toContain("authenticatedClerkSubject: actor.authenticatedClerkSubject");
     expect(body).toContain(
       "freezeReviewedStepValue(reviewedStepWriteInputSchema.parse(raw))",
     );

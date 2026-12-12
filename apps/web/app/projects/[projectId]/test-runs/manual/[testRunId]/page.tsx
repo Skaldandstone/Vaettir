@@ -6,7 +6,8 @@ import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { resolveQualityExperience } from "@vaettir/core";
 import { trpcReact, type RouterOutputs } from "@/lib/trpcReact";
-import { useManualExecutionAccess } from "@/lib/use-manual-execution-access";
+import { useScopedManualExecutionAccess } from "@/lib/use-scoped-manual-execution-access";
+import { ExecutionPermissionNotice } from "@/components/ExecutionPermissionNotice";
 import { useManualRunCurrentReader } from "@/lib/use-manual-run-current-reader";
 import { useRetainedManualRunRows } from "@/lib/use-retained-manual-run-rows";
 import { ManualRunCurrentRenderGuard, type ManualRunCurrentOrigin, type ManualRunCurrentSnapshot } from "@/lib/manual-run-current-reader";
@@ -481,7 +482,7 @@ function ManualExecutionContent() {
   }>();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const access = useManualExecutionAccess(projectId);
+  const access = useScopedManualExecutionAccess(projectId);
   const reader = useManualRunCurrentReader(projectId, testRunId, access.origin?.organizationId, { ready: access.ready });
   const rows = useRetainedManualRunRows(reader.snapshot);
   const snapshot = rows.current === reader.snapshot ? rows.current : null;
@@ -593,6 +594,7 @@ function ManualExecutionContent() {
   if (!data)
     return (
       <section role={access.denied || pageError ? "alert" : "status"}>
+        <ExecutionPermissionNotice state={access.permissionState} onRetry={access.retryPermissions} />
         <p>
           {access.denied
             ? "Original workspace and signed-in actor access could not be verified."
@@ -638,6 +640,7 @@ function ManualExecutionContent() {
 
   return (
     <div style={{ maxWidth: 800 }}>
+      <ExecutionPermissionNotice state={access.permissionState} onRetry={access.retryPermissions} />
       {!readable && (
         <section role={access.denied || !!pageError ? "alert" : "status"}>
           <p>Restore access to this workspace to view the run. Your draft is retained. <a className="inline-help" href="/guide#runs" target="_blank" rel="noopener noreferrer" title="Open the guide in a new tab">Help</a></p>
@@ -1041,7 +1044,7 @@ function ManualExecutionContent() {
               testCaseId={tc.testCaseId}
               active={readable && !!fresh?.cases.some(current => current.testCaseId === tc.testCaseId)}
               canRetest={
-                canEdit && !!fresh?.cases.some(current => current.testCaseId === tc.testCaseId) &&
+                canEdit && access.nativeCanWrite && !!fresh?.cases.some(current => current.testCaseId === tc.testCaseId) &&
                 (tc.currentResult?.status === "FAIL" ||
                   tc.currentResult?.status === "BLOCKED")
               }

@@ -118,7 +118,9 @@ describe("manual read scope schema (NOT RUN)", () => {
       source.indexOf("await preflightManualExecutionRead"),
     ).toBeGreaterThan(lockPositions[4]!);
     expect(source).toContain("actor.clerkUserId !== authenticatedClerkActorId");
-    expect(source).toContain('member.seatType === "FULL"');
+    expect(source).toContain("canWrite: await manualRunPermission(tx,");
+    const authorization = readFileSync(new URL("./manualRunAuthorization.ts", import.meta.url), "utf8");
+    expect(authorization).toContain('member.seatType !== "FULL"');
     expect(source).not.toContain(
       'member.seatType === "READ_ONLY" && member.role !== "VIEWER"',
     );

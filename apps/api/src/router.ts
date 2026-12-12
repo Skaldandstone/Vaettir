@@ -2,6 +2,7 @@ import { projectConnectionsRouter } from "./routers/projectConnections.js";
 import { reportWorkflowsRouter } from "./routers/reportWorkflows.js";
 import { atlassianConnectionsRouter } from "./routers/atlassianConnections.js";
 import { router } from "./trpc.js";
+import { identityAccessRouter } from "./routers/identityAccess.js";
 import { aiDisclosureRouter } from "./routers/aiDisclosure.js";
 import { architectureRouter } from "./routers/architecture.js";
 import { atlassianQualityRouter } from "./routers/atlassianQuality.js";
@@ -182,6 +183,7 @@ export const appRouter = router({
   user: userRouter,
   liveAppGeneration: liveAppGenerationRouter,
   productionSignals: productionSignalsRouter,
+  identityAccess: identityAccessRouter,
   unrealPlaytests: unrealPlaytestsRouter,
 });
 
