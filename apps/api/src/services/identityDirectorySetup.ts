@@ -26,7 +26,7 @@ export async function bindIdentityProvider(db:PrismaClient,actor:IdentityActor,i
     await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${input.organizationId} FOR UPDATE`;
     const old=await tx.identityProviderBinding.findUnique({where:{organizationId:input.organizationId}});
     if(old){if(old.clerkOrganizationId!==input.clerkOrganizationId||!old.setupEnabled)throw unavailable();return {revision:old.revision};}
-    const row=await tx.identityProviderBinding.create({data:{...input,setupEnabled:true}});
+    const row=await tx.identityProviderBinding.create({data:{organizationId:input.organizationId,clerkOrganizationId:input.clerkOrganizationId,setupEnabled:true}});
     await recordAudit(tx,{organizationId:input.organizationId,actorId:actor.userId,entityType:"IdentityProviderBinding",entityId:input.organizationId,action:"CREATE",summary:"Linked the reviewed identity organization",metadata:{clerkOrganizationId:input.clerkOrganizationId}});
     return {revision:row.revision};
   },{isolationLevel:Prisma.TransactionIsolationLevel.Serializable});
