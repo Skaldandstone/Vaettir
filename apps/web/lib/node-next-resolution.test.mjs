@@ -7,6 +7,21 @@ import { fileURLToPath } from "node:url";
 import nextConfig, { withNodeNextSourceAliases } from "../next.config.mjs";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
+test("release manifests use distinct immutable build IDs", async t => {
+  const previous = process.env.NEXT_PUBLIC_RELEASE_COMMIT;
+  t.after(() => {
+    if (previous === undefined) delete process.env.NEXT_PUBLIC_RELEASE_COMMIT;
+    else process.env.NEXT_PUBLIC_RELEASE_COMMIT = previous;
+  });
+  const first = "a".repeat(40);
+  const second = "b".repeat(40);
+  process.env.NEXT_PUBLIC_RELEASE_COMMIT = first;
+  assert.equal(await nextConfig.generateBuildId(), first);
+  process.env.NEXT_PUBLIC_RELEASE_COMMIT = second;
+  assert.equal(await nextConfig.generateBuildId(), second);
+  delete process.env.NEXT_PUBLIC_RELEASE_COMMIT;
+  assert.equal(await nextConfig.generateBuildId(), null);
+});
 const requireWeb = createRequire(new URL("../package.json", import.meta.url));
 // Exercise the actual resolver shipped with our installed Next version, not a
 // regex or a hand-written imitation. No compiler.run(), emit or network access.

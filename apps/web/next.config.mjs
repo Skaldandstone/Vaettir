@@ -46,6 +46,8 @@ export function withReportBrowserImports(config, { isServer, webpack }) {
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   deploymentId: process.env.NEXT_PUBLIC_RELEASE_COMMIT,
+  // Separate release manifests while retaining the preceding release's assets.
+  generateBuildId: () => process.env.NEXT_PUBLIC_RELEASE_COMMIT || null,
   transpilePackages: ["@vaettir/core"],
   webpack: withReportBrowserImports,
   experimental: { webpackMemoryOptimizations: true, cpus: 2 },
