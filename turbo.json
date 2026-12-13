@@ -5,6 +5,11 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".next/**"]
     },
+    "@vaettir/web#build": {
+      "dependsOn": ["^build"],
+      "outputs": [".next/**"],
+      "env": ["NEXT_PUBLIC_*", "VAETTIR_LOCAL_BUILD"]
+    },
     "dev": {
       "cache": false,
       "persistent": true
