@@ -56,6 +56,7 @@ test("full reporting access settles and withholds bodies during genuine access c
   const reply = (path, input) => {
     if (path === "project.byId") return { id: pin.projectId, organizationId, name: "Synthetic reporting project" };
     if (path === "organization.mine") return membership ? [{ id: organizationId, name: "Synthetic workspace", role: "OWNER", seatType: "FULL" }] : [];
+    if (path === "identityAccess.projectActions") return { projectId: pin.projectId, organizationId, clerkSubject: pin.clerkActorId, permissions: [], policyRevision: 0 };
     if (path === "reports.overview") return overview;
     if (["testCaseViews.list", "reportSnapshots.definitions", "reportSnapshots.drafts"].includes(path)) return [];
     if (path === "reportSnapshots.catalog") return { ...pin, items: [], total: 0, page: 0, pageSize: 20, requestKey: JSON.stringify([input.projectId, input.page, input.search, input.audience, input.purpose, input.sort, input.capturedInterval?.start ?? null, input.capturedInterval?.end ?? null]), limitations: [] };
