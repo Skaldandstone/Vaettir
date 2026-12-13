@@ -2,7 +2,7 @@ import Link from "next/link";
 
 const topics = [
   {id:"directory",label:"Directory",title:"Connect your workspace directory",steps:[
-    "An account admin sets up the provider organization and its Google Workspace SSO and directory connection. Google reads the domain’s users and groups; selecting a group in Vaettir does not narrow that provider access.",
+    "An account admin sets up the provider organization and its Google Workspace directory connection. Google reads the domain’s users and groups; selecting a group in Vaettir does not narrow that provider access.",
     "In Settings → Access, create and publish the roles you need. Choose the provider organization, select Find directories, then Connect.",
     "Choose Review mappings, select each group, role and project scope, then Enable. Vaettir syncs immediately and every five minutes. Sync retries a failed read.",
     "Directory rules add permissions to existing workspace members. Invitations, native account roles and seats stay under administrator control. No seats are bought or upgraded by sync.",

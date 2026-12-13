@@ -40,7 +40,9 @@ export async function identityDirectoryCandidates(db:PrismaClient,actor:Identity
     const current=await db.identityProviderBinding.findUnique({where:{organizationId}});
     if(!current?.setupEnabled||current.revision!==setup.revision||current.clerkOrganizationId!==setup.clerkOrganizationId)throw unavailable();
   };
-  return readIdentityDirectoryCandidates({secretKey,connectionIds:setup.connections.filter(item=>item.active).map(item=>item.id),assertCurrent});
+  // SSO activation and directory activation are independent. The directory's
+  // own enabled/paused state is verified before setup, mapping and every sync.
+  return readIdentityDirectoryCandidates({secretKey,connectionIds:setup.connections.map(item=>item.id),assertCurrent});
 }
 export async function prepareIdentityDirectory(db:PrismaClient,actor:IdentityActor,input:{organizationId:string;directoryId:string},provider:ClerkClient){
   const binding=await db.identityProviderBinding.findUnique({where:{organizationId:input.organizationId}});

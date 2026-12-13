@@ -14,7 +14,7 @@ export async function reconcileIdentityDirectory(db: PrismaClient, connectionId:
   const binding = connection?.organization.identityProviderBinding;
   if (!connection?.enabled || connection.organization.suspendedAt || !binding?.setupEnabled || connection.providerInstanceId !== options.instanceId) throw unavailable();
   const providerConnection = await options.provider.enterpriseConnections.getEnterpriseConnection(connection.providerConnectionId);
-  if (!providerConnection.active || providerConnection.organizationId !== binding.clerkOrganizationId) throw unavailable();
+  if (providerConnection.organizationId !== binding.clerkOrganizationId) throw unavailable();
   async function assertCurrent() {
     const current = await db.identityDirectoryConnection.findUnique({ where: { id: connectionId }, include: { organization: { include: { identityProviderBinding: true } } } });
     if (!current?.enabled || current.revision !== connection!.revision || current.organization.suspendedAt ||

@@ -202,7 +202,7 @@ describe.skipIf(!admitted)("directory journal on owned PostgreSQL", () => {
     await db.membership.create({data:{organizationId:f.org.id,userId:f.user.id,role:"VIEWER",seatType:"READ_ONLY"}});
     await expect(f.store.reserve(f.target)).rejects.toBeInstanceOf(DirectoryObservationUnavailable);
   });
-  it("reconciles authenticated directory group removal without changing native seats or roles", async () => {
+  it("reconciles enabled directory group removal with SSO disabled, without changing native seats or roles", async () => {
     const f=await fixture();
     const clerkOrganizationId=`org_${randomUUID()}`;
     await db.identityProviderBinding.create({data:{organizationId:f.org.id,clerkOrganizationId,setupEnabled:true}});
@@ -213,7 +213,7 @@ describe.skipIf(!admitted)("directory journal on owned PostgreSQL", () => {
         id:f.subject.externalSubjectId,directory_id:f.connection.providerDirectoryId,enterprise_connection_id:f.connection.providerConnectionId,directory_enabled:true,groups,
       }],
     }:{object:"directory",id:f.connection.providerDirectoryId,enterprise_connection_id:f.connection.providerConnectionId,enabled:true,paused:false,updated_at:1}),{status:200})) as typeof fetch;
-    const provider={enterpriseConnections:{getEnterpriseConnection:async()=>({active:true,organizationId:clerkOrganizationId})}} as unknown as ClerkClient;
+    const provider={enterpriseConnections:{getEnterpriseConnection:async()=>({active:false,organizationId:clerkOrganizationId})}} as unknown as ClerkClient;
     const options={instanceId:f.connection.providerInstanceId,secretKey:"sk_test_SYNTHETIC",provider,fetch:request};
     expect(await reconcileIdentityDirectory(db,f.connection.id,options)).toEqual({synced:1,failed:0});
     expect((await createIdentityDirectoryStore(db).readCurrent(f.target))?.externalGroupIds).toEqual(["mapped_group"]);
@@ -279,7 +279,7 @@ describe.skipIf(!admitted)("directory journal on owned PostgreSQL", () => {
     await publishIdentityDraft(db,f.administrator,{organizationId:f.org.id,expectedDraftRevision:1,expectedPolicyRevision:0});
     await db.identityProviderBinding.create({data:{organizationId:f.org.id,clerkOrganizationId,setupEnabled:true}});
     await db.identityDirectoryConnection.update({where:{id:f.connection.id},data:{enabled:false}});
-    const provider={organizations:{getOrganizationMembershipList:async()=>({totalCount:1,data:[{organization:{id:clerkOrganizationId},publicUserData:{userId:f.administrator.clerkSubject},permissions:["org:sys_entconns:manage"]}]})},enterpriseConnections:{getEnterpriseConnectionList:async()=>({totalCount:1,data:[{id:f.connection.providerConnectionId,organizationId:clerkOrganizationId,active:true,name:"Synthetic Google",provider:"saml_google"}]})}} as unknown as ClerkClient;
+    const provider={organizations:{getOrganizationMembershipList:async()=>({totalCount:1,data:[{organization:{id:clerkOrganizationId},publicUserData:{userId:f.administrator.clerkSubject},permissions:["org:sys_entconns:manage"]}]})},enterpriseConnections:{getEnterpriseConnectionList:async()=>({totalCount:1,data:[{id:f.connection.providerConnectionId,organizationId:clerkOrganizationId,active:false,name:"Synthetic Google",provider:"saml_google"}]})}} as unknown as ClerkClient;
     const previousFetch=globalThis.fetch,previousKey=process.env.CLERK_SECRET_KEY,previousGate=process.env.VAETTIR_IDENTITY_LOCAL_RULES_ORGANIZATIONS;
     process.env.CLERK_SECRET_KEY="sk_test_SYNTHETIC";process.env.VAETTIR_IDENTITY_LOCAL_RULES_ORGANIZATIONS=f.org.id;
     globalThis.fetch=async(url)=>new Response(JSON.stringify(String(url).includes("/groups?")?{data:[{object:"directory_group",id:"mapped_group",display_name:"Reviewers",updated_at:1}],cursor:{has_next_page:false}}:String(url).includes("/directories?")?{data:[{id:f.connection.providerDirectoryId,enterprise_connection_id:f.connection.providerConnectionId,name:"Synthetic directory",enabled:true,paused:false}],total_count:1}:{object:"directory",id:f.connection.providerDirectoryId,enterprise_connection_id:f.connection.providerConnectionId,enabled:true,paused:false,updated_at:1}),{status:200});
