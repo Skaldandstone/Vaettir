@@ -14,6 +14,7 @@ import {
   type RouterOutputs,
 } from "@/lib/trpcReact";
 import { canEditProject } from "@/lib/membership";
+import { useProjectCustomActions } from "@/lib/use-project-custom-actions";
 import { REPORT_SECTIONS, readableMetric } from "@/lib/frozen-report";
 import {
   REPORT_TEMPLATES,
@@ -25,6 +26,7 @@ import {
 type Definition = RouterInputs["reportSnapshots"]["preview"]["definition"];
 type PreviewRequest = RouterInputs["reportSnapshots"]["preview"];
 type Preview = RouterOutputs["reportSnapshots"]["preview"];
+const COMMENTARY_LABELS = { summary: "Summary (optional)", risks: "Risks and impediments (optional)", nextActions: "Next actions (optional)" } as const;
 type DraftStart = { actor: string; organizationId: string } & (
   | { kind: "fresh" }
   | { kind: "definition"; source: RouterOutputs["reportSnapshots"]["definitions"][number] }
@@ -43,6 +45,7 @@ export function ReportBuilder({ projectId }: { projectId: string }) {
   return <ProjectReportBuilder key={projectId} projectId={projectId} />;
 }
 function ProjectReportBuilder({ projectId }: { projectId: string }) {
+  const customActions = useProjectCustomActions(projectId);
   const { isLoaded, isSignedIn, userId } = useAuth();
   const [originalActor, setOriginalActor] = useState<string | null>(null);
   const actorReady = isLoaded && isSignedIn && !!userId;
@@ -53,6 +56,7 @@ function ProjectReportBuilder({ projectId }: { projectId: string }) {
   const project = trpcReact.project.byId.useQuery({ id: projectId }, { enabled: actorMatches, retry: false, staleTime: 0 });
   const organizations = trpcReact.organization.mine.useQuery(undefined, { enabled: actorMatches, retry: false, staleTime: 0 });
   const workflowMatches = !workflowOrigin || (workflowOrigin.actor === userId && workflowOrigin.organizationId === project.data?.organizationId);
+  const nativeAuthor = canEditProject(organizations.data?.find(row => row.id === project.data?.organizationId));
   const readOnly =
     !actorMatches || !workflowMatches || project.data?.id !== projectId ||
     project.isFetching ||
@@ -61,11 +65,8 @@ function ProjectReportBuilder({ projectId }: { projectId: string }) {
     organizations.isPaused ||
     !!project.error ||
     !!organizations.error ||
-    !canEditProject(
-      organizations.data?.find(
-        (row) => row.id === project.data?.organizationId,
-      ),
-    );
+    !(nativeAuthor || customActions.allows("reports.create", project.data?.organizationId));
+  const canApprove = !readOnly && nativeAuthor;
   const definitions = trpcReact.reportSnapshots.definitions.useQuery({
     projectId,
   }, { enabled: !readOnly, retry: false, staleTime: 0 });
@@ -267,7 +268,7 @@ function ProjectReportBuilder({ projectId }: { projectId: string }) {
     }
   }
   async function publish() {
-    if (!current || readOnly || !userId || !actorMatches || !workflowMatches || current.payload.state !== "preview") return;
+    if (!current || readOnly || !canApprove || !userId || !actorMatches || !workflowMatches || current.payload.state !== "preview") return;
     const originalActorId = userId;
     const originalOrganizationId = "reviewOrgId" in current
       ? current.reviewOrgId
@@ -423,6 +424,7 @@ function ProjectReportBuilder({ projectId }: { projectId: string }) {
               void Promise.all([
                 project.refetch(),
                 organizations.refetch(),
+                        customActions.retry(),
                 definitions.refetch(),
                 utils.reportSnapshots.catalog.invalidate(),
                 drafts.refetch(),
@@ -1164,6 +1166,7 @@ function ProjectReportBuilder({ projectId }: { projectId: string }) {
                       void Promise.all([
                         project.refetch(),
                         organizations.refetch(),
+                        customActions.retry(),
                         ...(resumeId ? [resume.refetch()] : []),
                       ])
                     }
@@ -1235,7 +1238,7 @@ function ProjectReportBuilder({ projectId }: { projectId: string }) {
                     {request ? "Retry" : "Save"}
                   </ActionButton>
                 )}
-                {step === 4 && (
+                {step === 4 && canApprove && (
                   <ActionButton
                     className="btn-primary"
                     type="button"

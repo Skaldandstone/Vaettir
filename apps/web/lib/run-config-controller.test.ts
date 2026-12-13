@@ -178,6 +178,7 @@ function harness(
   const permissions = {
     loaded: true,
     canEdit: true,
+    customExecute: false,
     accessError: null,
     retryAccess: () => {},
   };
@@ -287,14 +288,14 @@ function harness(
       !auth.isSignedIn ||
       !access.ready ||
       !access.canWrite ||
-      !permissions.canEdit ||
+      !(permissions.canEdit || permissions.customExecute) ||
       nativeState.blocked ||
       query.error ||
       query.isFetching ||
       query.isPaused ||
       !query.isFetchedAfterMount
     ) {
-      if (!props.open || !permissions.canEdit || !access.canWrite)
+      if (!props.open || !(permissions.canEdit || permissions.customExecute) || !access.canWrite)
         nativeState.blocked = true;
       return null;
     }
@@ -391,7 +392,7 @@ function harness(
         if (
           browser.Clerk.session.id !== auth.sessionId ||
           !props.open ||
-          !permissions.canEdit
+          !(permissions.canEdit || permissions.customExecute)
         )
           return false;
       } catch {
@@ -437,6 +438,7 @@ function harness(
   const context = vm.createContext({
     React,
     Modal: "synthetic-modal",
+    ExecutionPermissionNotice: "synthetic-permission-notice",
     RunConfigCompletionController,
     emptyRunStartCompletion,
     currentSessionScope,
@@ -455,7 +457,7 @@ function harness(
         `00000000-0000-4000-8000-${String(++uuid).padStart(12, "0")}`,
     },
     useAuth: () => auth,
-    useManualExecutionAccess: () => access,
+    useScopedManualExecutionAccess: () => access,
     useProjectPermissions: () => permissions,
     trpcReact: { useUtils: () => utils },
     useManualRunStartReviewedAccess: () => metadata,
@@ -609,6 +611,16 @@ function harness(
   };
 }
 describe("actual mounted run configuration synthetic controller", () => {
+  it("allows a scoped non-editor to review and start, but not after execution permission is withdrawn", async () => {
+    const h = harness(); h.permissions.canEdit = false; h.permissions.customExecute = true;
+    h.render(); h.review(); h.click("Start execution record"); await h.flush();
+    expect(h.sent).toHaveLength(1); expect(h.opened).toHaveLength(1);
+    const revoked = harness(); revoked.permissions.canEdit = false; revoked.permissions.customExecute = true;
+    revoked.render(); revoked.review();
+    revoked.permissions.customExecute = false; revoked.access.canWrite = false; revoked.render();
+    expect(revoked.sent).toHaveLength(0);
+    expect(revoked.content).toContain("Restore run access to continue");
+  });
   it("waits for completed asynchronous ACK verification under scheduler contention without another request or nonce", async () => {
     const h = harness();
     h.review();
@@ -916,7 +928,7 @@ describe("actual mounted run configuration synthetic controller", () => {
     "actual modal refuses %s monitor without publishing configuration or submitting",
     (mode) => {
       const h = harness(mode);
-      expect(h.content).toContain("Restore editor access to this workspace");
+      expect(h.content).toContain("Restore run access to continue");
       expect(h.sent).toHaveLength(0);
       expect(h.ids).toBe(0);
       expect(h.content).not.toContain("Private listener diagnostic");
@@ -951,9 +963,9 @@ describe("actual mounted run configuration synthetic controller", () => {
     await h.flush();
     expect(h.sent).toHaveLength(0);
     expect(h.ids).toBe(0);
-    expect(h.content).toContain("Restore editor access to this workspace");
+    expect(h.content).toContain("Restore run access to continue");
     await h.recheck();
-    expect(h.content).not.toContain("Restore editor access to this workspace");
+    expect(h.content).not.toContain("Restore run access to continue");
     expect(h.button("Start execution record").props.disabled).toBe(true);
   });
   it("SDK loss while recheck awaits metadata rejects the old token even after A returns", async () => {

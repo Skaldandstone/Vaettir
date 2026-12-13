@@ -51,6 +51,7 @@ function savedFixture() {
     "@/lib/trpcReact": { trpcReact: { repositoryIntelligence: { savedAccess: { useMutation: () => ({ mutateAsync: mutate }) } } } },
     "@/lib/use-case-field-access": { useCaseFieldAccess: () => access }, "@/lib/auth-query-cache": { currentSessionScope, sameAuthScope }, "@/lib/analysis-request-recovery": { retainAnalysisRequest },
     "./SourceConnectionChips": { ProviderMark: noop }, "./Modal": { Modal: noop }, "./RepositoryConnectionContent": { RepositoryConnectionContent: noop, repositoryProviders: [["gitlab", "GitLab"]] }, "./RepositoryProviderPicker": { RepositoryProviderPicker: noop, cancelRepositoryAuthorization: noop },
+    "./ReviewedRepositoryAttachment": { ReviewedRepositoryAttachment: noop },
   }, "\nexports.check=SavedRepositoryAccessCheck;", browser);
   const actual = exports.check as (props: { projectId: string; repositories: typeof repositories | null; canEdit: boolean; onChecked: typeof refresh }) => React.ReactNode;
   const props = { projectId: "owned", repositories: repositories as typeof repositories | null, canEdit: true, onChecked: refresh };

@@ -1,6 +1,7 @@
 import "./validateProductionReleaseIdentity.js";
 import "./resolveDatabaseUrl.js";
 import "./instrument.js";
+import { startIdentityDirectoryWorker, directorySyncOrganizations, DIRECTORY_SYNC_INTERVAL_MS } from "./jobs/identityDirectoryWorker.js";
 import { startReportScheduleWorker, REPORT_SCHEDULE_INTERVAL_MS } from "./jobs/reportScheduleWorker.js";
 import { startAtlassianPrivacyWorker, ATLASSIAN_PRIVACY_INTERVAL_MS } from "./jobs/atlassianPrivacyWorker.js";
 import { readFileSync } from "node:fs";
@@ -128,6 +129,7 @@ const EXPECTED_POLLER_INTERVALS = {
   readinessChangeScheduler: READINESS_CHANGE_CHECK_MS,
   reportScheduleWorker: REPORT_SCHEDULE_INTERVAL_MS,
   atlassianPrivacyWorker: ATLASSIAN_PRIVACY_INTERVAL_MS,
+  ...(directorySyncOrganizations().length ? {identityDirectoryWorker:DIRECTORY_SYNC_INTERVAL_MS} : {}),
 };
 const backgroundWorkersEnabled = process.env.VAETTIR_BACKGROUND_WORKERS_ENABLED !== "0";
 
@@ -668,6 +670,8 @@ await server.register(
 );
 
 const port = Number(process.env.API_PORT ?? 4000);
+let stopIdentityDirectoryWorker: (() => void) | undefined;
+server.addHook("onClose", async () => stopIdentityDirectoryWorker?.());
 let stopReportScheduleWorker: (() => void) | undefined;
 server.addHook("onClose", async () => stopReportScheduleWorker?.());
 let stopAtlassianPrivacyWorker: (() => void) | undefined;
@@ -690,6 +694,7 @@ server
       credentialTimer.unref();
     }
     if (backgroundWorkersEnabled) {
+      if (directorySyncOrganizations().length) stopIdentityDirectoryWorker = startIdentityDirectoryWorker();
       startReverseEngineerJobPoller();
       startCaseAnalysisQueuePoller();
       startReadinessDigestScheduler();

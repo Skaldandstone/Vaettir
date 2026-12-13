@@ -21,6 +21,7 @@ import { CaseReviewDecision } from "@/components/CaseReviewDecision";
 import { Modal } from "@/components/Modal";
 import { automationTargetForFramework, casePresentationVisible } from "@vaettir/core";
 import { useCaseFieldAccess } from "@/lib/use-case-field-access";
+import { useProjectCustomActions } from "@/lib/use-project-custom-actions";
 import { projectTagHref, projectTagLabel } from "@/lib/project-tag-navigation";
 import { freshCasePresentation } from "@/lib/case-presentation-read";
 import {
@@ -1082,6 +1083,7 @@ function TestCaseInspector({
   onSuiteSelect,
   readOnly,
 }: TestCaseDetailProps) {
+  const customActions = useProjectCustomActions(projectId);
   const sectionId = useId();
   const [sectionState, setSectionState] = useState<{
     caseId: string;
@@ -1256,11 +1258,13 @@ function TestCaseInspector({
             </ActionButton>
           )}
         </div>
-        {!readOnly && (
+        {(!readOnly || customActions.allows("cases.write")) && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <a href={onEditHref ?? `/projects/${projectId}/test-cases/${tc.id}/edit`}>Edit case</a>
-            <a href={`/projects/${projectId}/test-cases/${tc.id}/unreal`}>Unreal playtest (technical preview)</a>
-            <TestCaseClone key={tc.id} projectId={projectId} caseId={tc.id} onChanged={onChanged} />
+            {!readOnly && <>
+              <a href={`/projects/${projectId}/test-cases/${tc.id}/unreal`}>Unreal playtest (technical preview)</a>
+              <TestCaseClone key={tc.id} projectId={projectId} caseId={tc.id} onChanged={onChanged} />
+            </>}
           </div>
         )}
       </div>

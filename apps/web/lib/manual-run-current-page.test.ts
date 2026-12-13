@@ -352,7 +352,8 @@ function harness() {
     useParams: () => ({ projectId: "p", testRunId: "run" }),
     useRouter: () => ({ push }),
     useSearchParams: () => ({ getAll: (key: string) => key === "caseId" ? state.historyCaseIds : [] }),
-    useManualExecutionAccess: () => ({
+    useScopedManualExecutionAccess: () => ({
+      nativeCanWrite: true,
       origin: { organizationId: "o", clerkActorId: "cl" },
       ready: true,
       canWrite: true,
@@ -371,6 +372,7 @@ function harness() {
     ManualCaseResultHistory,
     ManualRetestActions,
     RunExecutionSummary,
+    ExecutionPermissionNotice: () => null,
     admittedManualRunProgress,
     manualCaseHistoryAnchor,
     manualCaseHistorySelection,

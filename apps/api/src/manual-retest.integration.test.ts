@@ -380,10 +380,8 @@ describe.skipIf(!isolated)(
       for (const caller of [viewer, readonly, outsider]) {
         await expect(
           caller.manualRetest.preview(scopeOf(ready.scope)),
-        ).rejects.toThrow("full editor");
-        await expect(caller.manualRetest.start(ready.input)).rejects.toThrow(
-          "full editor",
-        );
+        ).rejects.toMatchObject({code:"FORBIDDEN"});
+        await expect(caller.manualRetest.start(ready.input)).rejects.toMatchObject({code:"FORBIDDEN"});
       }
       await expect(
         owner.manualRetest.preview({
@@ -411,9 +409,7 @@ describe.skipIf(!isolated)(
         data: { role: "VIEWER" },
       });
       try {
-        await expect(owner.manualRetest.start(ready.input)).rejects.toThrow(
-          "full editor",
-        );
+        await expect(owner.manualRetest.start(ready.input)).rejects.toMatchObject({code:"FORBIDDEN"});
       } finally {
         await prisma.membership.update({
           where: { organizationId_userId: { organizationId, userId: ownerId } },
@@ -780,9 +776,7 @@ describe.skipIf(!isolated)(
           );
         } else {
           try {
-            await expect(owner.manualRetest.start(ready.input)).rejects.toThrow(
-              "full editor",
-            );
+            await expect(owner.manualRetest.start(ready.input)).rejects.toMatchObject({code:"FORBIDDEN"});
           } finally {
             await prisma.membership.update({
               where: {

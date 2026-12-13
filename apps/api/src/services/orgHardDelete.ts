@@ -578,6 +578,11 @@ export async function previewOrgHardDelete(
   const reportEvidence = await reportErasureCounts(prisma, organizationId);
   const keyEvidence = await projectCaseKeyErasureCounts(prisma, organizationId);
   const manualCaseEvidence = await previewManualCaseResultErasure(prisma, organizationId);
+  const [identityDirectoryReceipt,identityDirectorySubject,identityDirectoryConnection,identityProviderBinding,identityAccessPolicy,identityAccessDraft]=await Promise.all([
+    prisma.identityDirectoryReceipt.count({where:{organizationId}}),prisma.identityDirectorySubject.count({where:{organizationId}}),
+    prisma.identityDirectoryConnection.count({where:{organizationId}}),prisma.identityProviderBinding.count({where:{organizationId}}),
+    prisma.identityAccessPolicy.count({where:{organizationId}}),prisma.identityAccessDraft.count({where:{organizationId}}),
+  ]);
   const [commentCount] = await prisma.$queryRaw<Array<{ count: bigint }>>`SELECT count(*)::bigint AS count FROM "CaseComment" WHERE "organizationId"=${organizationId}`;
   if (!commentCount || commentCount.count < 0n || commentCount.count > BigInt(Number.MAX_SAFE_INTEGER)) throw Error("Invalid complete original-org comment inventory");
   const caseComment = Number(commentCount.count);
@@ -774,6 +779,9 @@ export async function previewOrgHardDelete(
       ],
     },
     rowCounts: {
+      IdentityDirectoryReceipt:identityDirectoryReceipt,IdentityDirectorySubject:identityDirectorySubject,
+      IdentityDirectoryConnection:identityDirectoryConnection,IdentityProviderBinding:identityProviderBinding,
+      IdentityAccessPolicy:identityAccessPolicy,IdentityAccessDraft:identityAccessDraft,
       ManualCaseResultHead: manualCaseEvidence.ManualCaseResultHead,
       ManualCaseResultRevision: manualCaseEvidence.ManualCaseResultRevision,
       ...reportEvidence.rowCounts,
@@ -913,6 +921,14 @@ export async function hardDeleteOrganization(
     // Receipts/captures before definitions keeps history counts accurate and
     // avoids definition SET NULL changing a retained foreign tenant's capture.
     Object.assign(counts, await deleteOriginalProjectCaseKeys(tx, organizationId, keyEvidence.rowCounts));
+    // Only the complete, explicitly reviewed organization erasure removes these
+    // receipts. Routine member offboarding retains them as disabled tombstones.
+    await del("IdentityDirectoryReceipt",()=>tx.identityDirectoryReceipt.deleteMany({where:{organizationId}}));
+    await del("IdentityDirectorySubject",()=>tx.identityDirectorySubject.deleteMany({where:{organizationId}}));
+    await del("IdentityDirectoryConnection",()=>tx.identityDirectoryConnection.deleteMany({where:{organizationId}}));
+    await del("IdentityProviderBinding",()=>tx.identityProviderBinding.deleteMany({where:{organizationId}}));
+    await del("IdentityAccessPolicy",()=>tx.identityAccessPolicy.deleteMany({where:{organizationId}}));
+    await del("IdentityAccessDraft",()=>tx.identityAccessDraft.deleteMany({where:{organizationId}}));
     await del("ProjectReportDefinitionWrite", () =>
       tx.projectReportDefinitionWrite.deleteMany({ where: { organizationId } }),
     );

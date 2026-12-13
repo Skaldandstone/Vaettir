@@ -19,8 +19,10 @@ const receiptSchema = z.object({
 export async function createCaseWithReceipt<T extends CaseCreateRequestScope>(
   tx: Prisma.TransactionClient, actorId: string, authenticatedClerkSubject: string,
   input: T, create: () => Promise<{ id: string; projectId: string }>,
+  caseAuthor?: import("./identityAccessPolicy.js").IdentityActor,
 ) {
-  await lockCaseFieldProject(tx, actorId, input.projectId);
+  if (caseAuthor) await lockCaseFieldProject(tx, actorId, input.projectId, caseAuthor, "cases.write");
+  else await lockCaseFieldProject(tx, actorId, input.projectId);
   const clerkActorId = await lockCurrentCaseFieldActor(tx, actorId, { clerkActorId: authenticatedClerkSubject });
   const project = await tx.project.findUniqueOrThrow({ where: { id: input.projectId }, select: { organizationId: true } });
   if (clerkActorId !== input.expectedClerkActorId || project.organizationId !== input.originalOrganizationId)

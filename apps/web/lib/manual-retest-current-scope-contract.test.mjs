@@ -18,7 +18,9 @@ const router = readFileSync(new URL("../../api/src/routers/manualRetest.ts", imp
 test("original organization membership project actor locks precede private evidence and successful replay", () => {
   const org = access.indexOf('FROM "Organization"'), member = access.indexOf('FROM "Membership"'), project = access.indexOf('FROM "Project"'), actor = access.indexOf('FROM "User"');
   assert.ok(org >= 0 && member > org && project > member && actor > project);
-  for (const literal of ["projects[0]?.organizationId !== organizationId", "actor.clerkUserId !== authenticatedClerkActorId", "actor.clerkUserId !== input.expectedScope.clerkActorId", 'member.seatType !== "FULL"']) assert.ok(access.includes(literal), literal);
+  for (const literal of ["projects[0]?.organizationId !== organizationId", "actor.clerkUserId !== authenticatedClerkActorId", "actor.clerkUserId !== input.expectedScope.clerkActorId", 'if (editor) await manualRunPermission(tx,']) assert.ok(access.includes(literal), literal);
+  const authorization=readFileSync(new URL("../../api/src/services/manualRunAuthorization.ts",import.meta.url),"utf8");
+  assert.ok(authorization.includes('member.seatType !== "FULL"'));
   const start = service.slice(service.indexOf("export async function startManualRetest"));
   assert.ok(start.indexOf("lockManualRetestAccess") < start.indexOf("const [previousOwner]"));
   assert.ok(start.indexOf("return response(access, true)") < start.indexOf("const prepared = await prepareManualRetest"));
