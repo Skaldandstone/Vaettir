@@ -5,7 +5,7 @@ import { beforeAll, afterAll, describe, expect, it } from "vitest";
 import { Prisma, type PrismaClient, ConstraintCheckedPrismaClient } from "@vaettir/db";
 import { createIdentityDirectoryStore, DirectoryObservationConflict, DirectoryObservationUnavailable } from "./identityDirectoryStore.js";
 import { reconcileIdentityDirectory } from "./identityDirectoryReconcile.js";
-import { activateIdentityDirectory } from "./identityDirectorySetup.js";
+import { activateIdentityDirectory, bindIdentityProvider } from "./identityDirectorySetup.js";
 import type { ClerkClient } from "@clerk/backend";
 import { publishIdentityDraft, readPublishedLocalAccess, readPublishedIdentityAccess } from "./identityAccessPolicy.js";
 import { directorySettings, updateDirectorySettings } from "./identityDirectorySettings.js";
@@ -248,6 +248,21 @@ describe.skipIf(!admitted)("directory journal on owned PostgreSQL", () => {
       authenticatedClerkSubject: f.user.clerkUserId, workspaceOrganizationId: f.org.id, staff: null } as Context);
     return { ...f, project, configuration, administrator, actor, caller };
   }
+  it("binds a confirmed provider request without persisting transport fields or changing native access", async () => {
+    const f = await localRulesFixture();
+    const input = { organizationId: f.org.id, clerkOrganizationId: `org_${randomUUID()}`, confirmed: true as const };
+    const provider = { users: { getOrganizationMembershipList: async () => ({ totalCount: 1, data: [{
+      publicUserData: { userId: f.administrator.clerkSubject }, permissions: ["org:sys_entconns:manage"],
+      organization: { id: input.clerkOrganizationId, name: "Synthetic identity organization" },
+    }] }) } } as unknown as ClerkClient;
+    const members = await db.membership.findMany({ where: { organizationId: f.org.id } });
+    expect(await bindIdentityProvider(db, f.administrator, input, provider)).toEqual({ revision: 1 });
+    expect(await bindIdentityProvider(db, f.administrator, input, provider)).toEqual({ revision: 1 });
+    expect(await db.identityProviderBinding.findUnique({ where: { organizationId: f.org.id } }))
+      .toMatchObject({ clerkOrganizationId: input.clerkOrganizationId, setupEnabled: true, revision: 1 });
+    expect(await db.membership.findMany({ where: { organizationId: f.org.id } })).toEqual(members);
+    expect(await db.identityDirectoryConnection.count({ where: { organizationId: f.org.id } })).toBe(1);
+  });
   async function reviewedRepositoryFixture() {
     const f = await localRulesFixture();
     const configuration = { ...f.configuration, roles: [{ id: "author", name: "Repository attachment", permissions: ["integrations.manage"] }] };
