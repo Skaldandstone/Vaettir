@@ -30,7 +30,7 @@
     "expo-web-browser": "~58.1.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-native": "0.88.1"
+    "react-native": "0.89.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
