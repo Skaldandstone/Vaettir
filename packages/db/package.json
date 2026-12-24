@@ -18,11 +18,11 @@
     "@prisma/client": "^7.10.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "prisma": "^7.10.1",
     "prisma-client-legacy": "npm:@prisma/client@5.22.0",
     "prisma-legacy": "npm:prisma@5.22.0",
-    "tsx": "^4.23.15",
+    "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   }
 }
